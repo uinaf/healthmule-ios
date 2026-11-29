@@ -24,7 +24,7 @@ jobs:
       compile: ${{ contains(fromJSON(steps.changes.outputs.changes), 'compile') }}
     steps:
       - id: changes
-        uses: uinaf/.github/.github/actions/changes@1dd8a74e77f76fcf055297528cb7b7e64825807f # v3.5.0
+        uses: uinaf/.github/.github/actions/changes@404c0e5650f98d3faf597a11c03c8992401a3d69 # v3.5.1
         with:
           filters: |
             compile:
@@ -144,4 +144,4 @@ jobs:
           persist-credentials: false
       - name: Scan pushed commits
         if: ${{ !cancelled() }}
-        uses: uinaf/.github/.github/actions/scan@1dd8a74e77f76fcf055297528cb7b7e64825807f # v3.5.0
+        uses: uinaf/.github/.github/actions/scan@404c0e5650f98d3faf597a11c03c8992401a3d69 # v3.5.1
