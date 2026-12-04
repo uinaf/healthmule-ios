@@ -59,7 +59,7 @@ struct FileSyncStoreTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = try FileSyncStore(rootDirectory: directory)
         var prior = try makeRecord()
-        prior.metrics.weightKg = 1.00 // Previously exported binary midpoint result.
+        prior.metrics.weightKg = 1.00
         _ = try await store.stageDaily(prior)
         let artifact = try #require(
             try await store.dueArtifacts(at: Date(), includeDeferred: true).first

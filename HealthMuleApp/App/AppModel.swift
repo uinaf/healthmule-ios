@@ -109,7 +109,6 @@ final class AppModel {
     private var observerStagingFailurePending = false
     private var watchConnectivity: PhoneWatchConnectivityCoordinator?
     private let isUITesting: Bool
-    // The calendar date is authoritative; `Date` is only a live UI projection.
     private var customBackfillStartValue: String
     private var selectedBackfillStart: String
     private var isBootstrapped = false
@@ -290,7 +289,8 @@ final class AppModel {
             },
             syncRequestHandler: { [weak self] in
                 await self?.reconcile(trigger: .watchCompanion)
-            }
+            },
+            diagnostics: diagnostics
         )
         watchConnectivity = coordinator
         coordinator.activate()
@@ -353,8 +353,6 @@ final class AppModel {
         if let syncCoordinator {
             syncSummary = (try? await syncCoordinator.summary()) ?? .empty
         }
-        // Local state is enough to draw Home. Google restore and the launch
-        // sync can take minutes on a slow network and report their own state.
         finishInitialLoad()
         let restoredGoogleCredentials =
             await restoreGoogleConnection() != nil
@@ -449,6 +447,19 @@ final class AppModel {
         }
         await reconcile(trigger: .foreground)
         await scheduleBackgroundRefresh()
+    }
+
+    func handleDeliveredBackgroundUploadEvents(
+        transport: BackgroundDriveUploadTransport = .shared
+    ) async {
+        guard
+            await transport.handleDeliveredBackgroundEvents(
+                diagnostics: diagnostics
+            )
+        else {
+            return
+        }
+        await performBackgroundRefresh()
     }
 
     func performBackgroundRefresh() async {
@@ -794,17 +805,12 @@ final class AppModel {
 
         var nextTrigger = trigger
         while true {
-            // A full reconciliation consumes the selections visible at its
-            // start. A later settings change remains queued while the actor is
-            // suspended and causes one serialized follow-up pass.
             selectionReconciliationQueue.beginPass()
             let passTrigger = nextTrigger
             let pass = Task { [weak self] () -> Void in
                 await self?.reconcileOnce(trigger: passTrigger)
             }
             activeSyncPass = pass
-            // The pass is unstructured so settings can cancel it; forward the
-            // caller's cancellation too, such as background task expiry.
             await withTaskCancellationHandler {
                 await pass.value
             } onCancel: {
@@ -1270,12 +1276,10 @@ final class AppModel {
         await reconcile(trigger: .rebuild)
     }
 
-    /// The first exported day; settings drafts are compared against this.
     var appliedBackfillStart: Date? {
         BackfillDateCodec.date(from: selectedBackfillStart)
     }
 
-    /// Settings stay editable during a sync; a confirmed change cancels it.
     var blocksSettingsChanges: Bool {
         operationState.isWorking && !operationState.isWorking(.sync)
     }
@@ -1395,7 +1399,6 @@ final class AppModel {
         let preparingEpoch = beginGoogleTransition()
         if let syncCoordinator { await syncCoordinator.waitUntilIdle() }
         guard operationEpoch == operation, isGoogleTransitionCurrent(preparingEpoch) else { return }
-        // Survive interruption without silently restoring auth and re-uploading deleted data.
         UserDefaults.standard.set(true, forKey: Self.driveExportsPausedKey)
         googleConnection = .driveUnavailable(account)
         let epoch = googleTransitionEpoch
@@ -1676,8 +1679,6 @@ final class AppModel {
         }
     }
 
-    /// Queues `trigger` so the reconcile loop runs one follow-up pass with the
-    /// new selection after the cancelled pass settles.
     private func cancelActiveSyncPass(queueing trigger: SyncTrigger? = nil) {
         if let trigger {
             selectionReconciliationQueue.enqueue(trigger)

@@ -1,6 +1,7 @@
 import Foundation
 import HealthMuleCore
 import OSLog
+@preconcurrency import WatchConnectivity
 
 struct DiagnosticErrorCode: Equatable, Sendable {
     fileprivate let fields: [String: String]
@@ -43,6 +44,12 @@ struct DiagnosticErrorCode: Equatable, Sendable {
             case .reauthorizationRequired: code = "google_reauthorization_required"
             case .refreshTemporarilyUnavailable: code = "google_refresh_temporarily_unavailable"
             }
+        case let error as WCError:
+            fields = [
+                "errorCode": "watch_connectivity",
+                "wcErrorCode": String(error.code.rawValue),
+            ]
+            return
         default:
             code = String(reflecting: type(of: error))
         }
@@ -149,6 +156,8 @@ enum DiagnosticInputEvent: Sendable {
     case localStorageRestoreFailed(DiagnosticErrorCode)
     case syncActivityStoreFailed(SyncActivityStoreError)
     case backgroundRefreshSchedule(BackgroundRefreshScheduleResult)
+    case backgroundUploadEventsFailed(DiagnosticErrorCode)
+    case watchContextUpdateFailed(DiagnosticErrorCode)
 
     fileprivate var persisted: PersistedDiagnosticInput {
         switch self {
@@ -268,6 +277,18 @@ enum DiagnosticInputEvent: Sendable {
                 category: "background",
                 event: "refresh-schedule",
                 fields: Self.scheduleFields(result)
+            )
+        case .backgroundUploadEventsFailed(let code):
+            .error(
+                category: "background",
+                event: "upload-events-failed",
+                code: code
+            )
+        case .watchContextUpdateFailed(let code):
+            .error(
+                category: "watch",
+                event: "context-update-failed",
+                code: code
             )
         }
     }

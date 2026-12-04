@@ -43,7 +43,6 @@ jobs:
 
   swift:
     name: Swift verification
-    # ubuntu-26.04 images ship no Swift toolchain yet.
     runs-on: ubuntu-26.04
     timeout-minutes: 5
 

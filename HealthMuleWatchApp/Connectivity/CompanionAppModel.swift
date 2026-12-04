@@ -67,10 +67,7 @@ final class CompanionAppModel: NSObject {
             return
         }
 
-        // WatchConnectivity invokes these on its own operation queue. Both must
-        // stay @Sendable: a closure literal written inside this @MainActor type
-        // is otherwise inferred main-actor isolated, and the compiler emits a
-        // runtime isolation assertion that traps the moment the phone replies.
+        // SAFETY: WatchConnectivity invokes reply/error handlers on its own queue; closures must stay @Sendable so Swift 6 does not trap on main-actor isolation.
         let requestID = request.id
         session.sendMessage(
             message,

@@ -365,7 +365,6 @@ final class HealthMuleUITests: XCTestCase {
 
     @MainActor
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
-        // Form rows load lazily, so off-screen rows do not exist yet.
         for _ in 0..<8 where !(element.exists && element.isHittable) {
             app.swipeUp()
         }

@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The one-line answer to "is my export current?", shared by the home screen.
 struct HomeStatus: Equatable {
     enum Action: Equatable {
         case sync(String)

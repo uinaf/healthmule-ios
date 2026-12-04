@@ -22,9 +22,6 @@ package_resolution_flags=(
 
 case "${task}" in
   test | smoke | harness | run)
-    # xcodebuild spawns its Simulator helpers through xcode-select rather than
-    # DEVELOPER_DIR, so the wrappers cannot compensate for a CommandLineTools
-    # selection the way they do for plain builds.
     selected="$(/usr/bin/xcode-select -p 2>/dev/null || echo unknown)"
     if [[ ! -x "${selected}/usr/bin/simctl" ]]; then
       suggested=""

@@ -90,8 +90,6 @@ final class HealthAnchorStore {
         }
 
         try persist(nextIndex)
-        // Publish exactly what is now durable so a same-process retry can
-        // resolve deletions even if writing the query boundary or anchor fails.
         index = nextIndex
 
         let queryStartData = try JSONEncoder().encode(queryStart)
@@ -106,9 +104,6 @@ final class HealthAnchorStore {
         )
         try protectedAtomicWrite(anchorData, to: anchorURL(for: metric))
 
-        // Keep deletion mappings until the matching anchor is durable. A stale
-        // mapping after cleanup failure is harmless; deleting it before the
-        // anchor can permanently lose the affected day.
         guard !deletedUUIDs.isEmpty else {
             return
         }

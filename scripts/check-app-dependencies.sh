@@ -14,7 +14,6 @@ fail() {
 [[ -f "${lock_file}" ]] ||
   fail "app dependency lock file is missing."
 
-# Plain awk keeps `make verify` free of anything beyond Swift and POSIX tools.
 declared_version="$(
   awk '
     /^[^[:space:]#]/ { in_packages = ($0 ~ /^packages:/); in_package = 0; next }

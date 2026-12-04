@@ -40,13 +40,7 @@ struct HealthMuleApp: App {
         .backgroundTask(
             .urlSession(BackgroundDriveUploadTransport.sessionIdentifier)
         ) {
-            guard
-                await BackgroundDriveUploadTransport.shared
-                    .handleDeliveredBackgroundEvents()
-            else {
-                return
-            }
-            await model.performBackgroundRefresh()
+            await model.handleDeliveredBackgroundUploadEvents()
         }
     }
 }

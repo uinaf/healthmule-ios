@@ -1,9 +1,9 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := verify
 
-.PHONY: project check-app-syntax check-app-dependencies test-core test-core-cached build test smoke harness run verify verify-cached verify-full clean
+.PHONY: project check-app-syntax check-app-dependencies check-boundaries test-core test-core-cached build test smoke harness run verify verify-cached verify-full clean
 
-VERIFY_FAST_TARGETS := check-app-syntax check-app-dependencies test-core
+VERIFY_FAST_TARGETS := check-app-syntax check-app-dependencies check-boundaries test-core
 VERIFY_FAST_JOBS ?= 2
 
 project:
@@ -14,6 +14,9 @@ check-app-syntax:
 
 check-app-dependencies:
 	./scripts/check-app-dependencies.sh
+
+check-boundaries:
+	./scripts/check-boundaries.sh
 
 test-core:
 	./scripts/swift.sh test --parallel --disable-sandbox
@@ -40,7 +43,7 @@ verify:
 	$(MAKE) --no-print-directory --jobs=$(VERIFY_FAST_JOBS) $(VERIFY_FAST_TARGETS)
 
 verify-cached:
-	$(MAKE) --no-print-directory --jobs=$(VERIFY_FAST_JOBS) check-app-syntax check-app-dependencies test-core-cached
+	$(MAKE) --no-print-directory --jobs=$(VERIFY_FAST_JOBS) check-app-syntax check-app-dependencies check-boundaries test-core-cached
 
 verify-full: verify
 	$(MAKE) --no-print-directory test

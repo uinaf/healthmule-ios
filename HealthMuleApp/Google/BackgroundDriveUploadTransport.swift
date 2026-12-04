@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 
 struct DriveUploadResponse: @unchecked Sendable {
     let data: Data
@@ -90,6 +91,10 @@ actor BackgroundDriveUploadTransport: DriveUploadTransport {
     private let session: URLSession
     private let responseWaitTimeout: Duration
     private let transitionDrainTimeout: Duration
+    private let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "dev.uinaf.healthmule",
+        category: "drive"
+    )
     private var destinationScopeGeneration: UInt64 = 0
     private var preparedDestinationScopeID: String?
     private var operationReservations:
@@ -152,10 +157,6 @@ actor BackgroundDriveUploadTransport: DriveUploadTransport {
                 timeout: transitionDrainTimeout
             ) {
             case .completion:
-                // The delegate only publishes a completion after URLSession
-                // has definitively terminated the task. An obsolete upload's
-                // HTTP or transport failure is reconciled by the durable queue
-                // and cannot block the new destination.
                 break
             case .observationTimedOut:
                 throw URLError(.timedOut)
@@ -314,10 +315,7 @@ actor BackgroundDriveUploadTransport: DriveUploadTransport {
                 throw CancellationError()
             } catch let error as URLError where error.code == .timedOut {
                 throw error
-            } catch {
-                // A completed older operation is reconciled by the durable
-                // core queue. It must not prevent the current operation.
-            }
+            } catch {}
             try ensurePreparedDestination(
                 destinationScopeID,
                 generation: expectedScopeGeneration
@@ -359,13 +357,23 @@ actor BackgroundDriveUploadTransport: DriveUploadTransport {
         return response
     }
 
-    func handleDeliveredBackgroundEvents() async -> Bool {
+    func handleDeliveredBackgroundEvents(
+        diagnostics: DiagnosticsRecorder? = nil
+    ) async -> Bool {
         do {
             try await sessionDelegate.waitForFinishedEvents()
             let currentTasks = await session.allTasks
             pruneBodies(for: currentTasks)
             return true
         } catch {
+            let code = DiagnosticErrorCode(capturing: error)
+            if let diagnostics {
+                await diagnostics.record(.backgroundUploadEventsFailed(code))
+            } else {
+                logger.error(
+                    "background.upload-events-failed error=\(String(reflecting: type(of: error)), privacy: .public)"
+                )
+            }
             return false
         }
     }

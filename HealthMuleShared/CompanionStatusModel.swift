@@ -49,8 +49,6 @@ public enum CompanionDeliveryNote: Equatable, Sendable {
 }
 
 public struct CompanionStatusModel: Equatable, Sendable {
-    // Application context is eventual. Thirty minutes avoids claiming that an
-    // old phone state is current while allowing normal background delivery lag.
     public static let currentSnapshotInterval: TimeInterval = 30 * 60
 
     public let headline: CompanionStatusHeadline
