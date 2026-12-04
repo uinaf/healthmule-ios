@@ -620,8 +620,6 @@ final class DriveAPIClientTests: XCTestCase {
             accountID: accountID
         )
 
-        // Simulate a crash after a new pre-generated root ID was persisted,
-        // but before the final folder transition and cache purge committed.
         await metadataStore.setRootID("new-root", for: accountID)
         await metadataStore.setDailyID("new-daily", for: accountID)
         let reloadedStore = try makeMetadataStore(suiteName: suiteName)
@@ -3287,8 +3285,6 @@ final class DriveAPIClientTests: XCTestCase {
         await fulfillment(of: [requestReleased], timeout: 2)
         try await transition.value
         XCTAssertTrue(transitionFinished.isFinished)
-        // URLProtocol may receive stopLoading after normal completion as
-        // teardown; the pre-release assertion above is the cancellation proof.
     }
 
     @MainActor

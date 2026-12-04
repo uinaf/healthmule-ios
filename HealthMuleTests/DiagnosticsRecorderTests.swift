@@ -1,5 +1,6 @@
 import Foundation
 import HealthMuleCore
+@preconcurrency import WatchConnectivity
 import XCTest
 @testable import HealthMule
 
@@ -172,6 +173,62 @@ final class DiagnosticsRecorderTests: XCTestCase {
             export.events.allSatisfy {
                 $0.event == "bootstrap-started"
             }
+        )
+    }
+
+    func testBackgroundUploadEventCancellationRecordsDiagnostic() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let recorder = DiagnosticsRecorder(exportDirectory: directory)
+        let transport = BackgroundDriveUploadTransport(
+            bodyStore: BackgroundDriveUploadBodyStore(
+                directoryURL: directory.appendingPathComponent("uploads", isDirectory: true)
+            ),
+            configuration: .ephemeral
+        )
+        let task = Task {
+            await transport.handleDeliveredBackgroundEvents(diagnostics: recorder)
+        }
+        task.cancel()
+        let handled = await task.value
+
+        XCTAssertFalse(handled)
+        let export = try decodeExport(
+            Data(contentsOf: try await recorder.export())
+        )
+        XCTAssertEqual(export.events.count, 1)
+        XCTAssertEqual(export.events[0].category, "background")
+        XCTAssertEqual(export.events[0].event, "upload-events-failed")
+        XCTAssertEqual(
+            export.events[0].fields["errorCode"],
+            String(reflecting: CancellationError.self)
+        )
+    }
+
+    func testWatchConnectivityErrorCapturesClosedErrorCode() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let recorder = DiagnosticsRecorder(exportDirectory: directory)
+        let error = WCError(.payloadTooLarge)
+
+        await recorder.record(
+            .watchContextUpdateFailed(DiagnosticErrorCode(capturing: error))
+        )
+
+        let export = try decodeExport(
+            Data(contentsOf: try await recorder.export())
+        )
+        XCTAssertEqual(export.events.count, 1)
+        XCTAssertEqual(export.events[0].category, "watch")
+        XCTAssertEqual(export.events[0].event, "context-update-failed")
+        XCTAssertEqual(
+            export.events[0].fields,
+            [
+                "errorCode": "watch_connectivity",
+                "wcErrorCode": String(WCError.Code.payloadTooLarge.rawValue),
+            ]
         )
     }
 

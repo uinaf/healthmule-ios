@@ -40,8 +40,7 @@ struct BackgroundDeliveryRegistrationSummary: Equatable, Sendable {
     }
 }
 
-// HealthKit's observer completion is @unchecked Sendable so the callback can
-// hop off the query queue. Call it once, before any staging work.
+// SAFETY: HealthKit's observer completion is @unchecked Sendable to hop off the query queue; invoke it once before staging work.
 private final class HealthObserverCompletion: @unchecked Sendable {
     private let callback: () -> Void
 
@@ -54,8 +53,7 @@ private final class HealthObserverCompletion: @unchecked Sendable {
     }
 }
 
-// HKQuery callbacks and `HKHealthStore.stop` can race the Swift cancellation
-// handler. This box holds the query and resumes the continuation exactly once.
+// SAFETY: HKQuery callbacks and HKHealthStore.stop can race task cancellation; lock guards query state so the continuation resumes once.
 final class HealthKitQueryResume<Value: Sendable>: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Value, any Error>?

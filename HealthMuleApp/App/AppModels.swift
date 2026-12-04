@@ -110,7 +110,6 @@ struct SyncProgress: Equatable, Sendable {
         totalUnits > 0 ? Double(completedUnits) / Double(totalUnits) : 0
     }
 
-    /// What the sync is doing right now, for the line under the status title.
     var detailText: String {
         switch phase {
         case .checking:
@@ -565,7 +564,6 @@ struct SyncSummary: Equatable, Sendable {
         ) else {
             return latestExportedDate
         }
-        // The day is a calendar date, so format it in UTC to keep it intact.
         var style = Date.FormatStyle.dateTime.month(.abbreviated).day()
         style.timeZone = TimeZone(secondsFromGMT: 0)!
         return day.formatted(style)

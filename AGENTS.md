@@ -38,10 +38,7 @@ App, Watch, and UI changes also need `make build` or `make smoke`.
 
 ## Repo rules
 
-- `HealthMuleCore` stays Foundation-only and deterministic.
-- HealthKit access is read-only: no write types or entitlements.
 - Logs carry no health values, OAuth tokens, record bodies, or raw metadata.
-- Exported records keep explicit JSON `null` values and unknown fields.
 - Older builds cannot read the v2 sync index. To roll back past it, restore
   the frozen `sync-state.v1.json`, or delete the index and let the app recover
   from the `daily/<date>.json` files.

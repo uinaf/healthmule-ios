@@ -1,5 +1,6 @@
 import Foundation
 import HealthMuleCompanion
+import OSLog
 @preconcurrency import WatchConnectivity
 
 private final class CompanionReply: @unchecked Sendable {
@@ -14,8 +15,6 @@ private final class CompanionReply: @unchecked Sendable {
     }
 }
 
-/// Persists the snapshot revision so the Watch can drop stale deliveries
-/// across phone app launches. A reinstall gets a new publisher ID.
 private struct CompanionRevisionCounter {
     private static let publisherIDKey = "companion.publisherID"
     private static let sequenceKey = "companion.sequence"
@@ -51,16 +50,23 @@ final class PhoneWatchConnectivityCoordinator: NSObject {
     private let session: WCSession?
     private let snapshotProvider: SnapshotProvider
     private let syncRequestHandler: SyncRequestHandler
+    private let diagnostics: DiagnosticsRecorder?
+    private let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "dev.uinaf.healthmule",
+        category: "watch"
+    )
     private var publicationState = CompanionSnapshotPublicationState()
     private let revisions = CompanionRevisionCounter(defaults: .standard)
 
     init(
         snapshotProvider: @escaping SnapshotProvider,
         syncRequestHandler: @escaping SyncRequestHandler,
+        diagnostics: DiagnosticsRecorder? = nil,
         session: WCSession? = WCSession.isSupported() ? .default : nil
     ) {
         self.snapshotProvider = snapshotProvider
         self.syncRequestHandler = syncRequestHandler
+        self.diagnostics = diagnostics
         self.session = session
         super.init()
     }
@@ -87,11 +93,34 @@ final class PhoneWatchConnectivityCoordinator: NSObject {
         do {
             try session.updateApplicationContext(message)
             publicationState.didPublish(snapshot)
-        } catch {}
+        } catch {
+            if !Self.isExpectedContextError(error) {
+                let code = DiagnosticErrorCode(capturing: error)
+                if let diagnostics {
+                    Task {
+                        await diagnostics.record(.watchContextUpdateFailed(code))
+                    }
+                } else {
+                    logger.warning(
+                        "watch.context-update-failed error=\(String(reflecting: type(of: error)), privacy: .public)"
+                    )
+                }
+            }
+        }
         for transfer in session.outstandingUserInfoTransfers {
             transfer.cancel()
         }
         session.transferUserInfo(message)
+    }
+
+    private static func isExpectedContextError(_ error: any Error) -> Bool {
+        guard let wcError = error as? WCError else { return false }
+        switch wcError.code {
+        case .deviceNotPaired, .watchAppNotInstalled, .sessionNotActivated:
+            return true
+        default:
+            return false
+        }
     }
 
     private func handleSyncRequest() async {

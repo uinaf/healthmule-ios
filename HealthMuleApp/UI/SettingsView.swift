@@ -22,8 +22,6 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings-screen")
     }
 
-    // MARK: Export
-
     private var shownRange: BackfillRange {
         draftRange ?? model.backfillRange
     }
@@ -113,8 +111,6 @@ struct SettingsView: View {
         draftRange = nil
         draftCustomStart = nil
     }
-
-    // MARK: Drive
 
     @ViewBuilder
     private var driveSection: some View {

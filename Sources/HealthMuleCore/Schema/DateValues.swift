@@ -191,8 +191,6 @@ public struct ISO8601Timestamp: Codable, Hashable, Comparable, Sendable {
     }
 
     private static func hasValidComponents(_ value: String) -> Bool {
-        // Foundation accepts valid prefixes and normalizes impossible dates.
-        // Validate the complete wire value before asking it for an instant.
         let pattern = #"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T"#
             + #"(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:(?:[0-5][0-9]|60)(?:\.[0-9]+)?|24:00:00(?:\.0+)?)"#
             + #"(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])\z"#

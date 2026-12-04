@@ -7,10 +7,8 @@ enum ExportDecimalError: Error {
 enum ExportDecimal {
     static func quantized(_ value: Double) -> Double {
         guard value.isFinite else { return value }
-        // Larger Doubles are already integers; smaller magnitudes round to zero.
         guard abs(value) < 1e16 else { return value }
         guard abs(value) >= 0.005 else { return 0 }
-        // The shortest decimal representation defines the midpoint, not binary noise.
         guard var decimal = Decimal(
             string: String(value),
             locale: Locale(identifier: "en_US_POSIX")

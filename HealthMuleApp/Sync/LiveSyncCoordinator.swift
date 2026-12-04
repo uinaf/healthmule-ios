@@ -267,8 +267,6 @@ actor LiveSyncCoordinator {
         let backfillStartInstant = try await healthKit.startDate(
             for: backfillStart
         )
-        // Older artifacts can remain repair targets after a range is narrowed,
-        // but they must never widen the active VO2 carry-forward window.
         await recordProvider.configure(
             earliestVO2Date: backfillStartInstant,
             enabledMetrics: enabledMetrics

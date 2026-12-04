@@ -29,8 +29,6 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .refreshable {
-                // Return at once: the launch sync can run for minutes, and the
-                // status already shows its progress.
                 Task { await model.applicationDidBecomeActive() }
             }
         }
@@ -48,8 +46,6 @@ struct HomeView: View {
         }
         .accessibilityIdentifier("home-screen")
     }
-
-    // MARK: Status
 
     private var status: HomeStatus {
         HomeStatus(model: model)
@@ -111,8 +107,6 @@ struct HomeView: View {
             && !model.operationState.isWorking(.sync)
     }
 
-    // MARK: Bottom
-
     private var bottomBar: some View {
         VStack(spacing: 16) {
             if !showsSetup, model.initialLoadPhase == .loaded {
@@ -126,7 +120,6 @@ struct HomeView: View {
             if showsSetup {
                 setupAction
             }
-            // Health review and a stale status check still allow syncing.
             if let action = status.action,
                !showsSetup || model.syncReadiness.canSync || action == .diagnostics {
                 statusAction(action)
@@ -134,8 +127,6 @@ struct HomeView: View {
         }
     }
 
-    /// Every recovery that applies stays reachable: a failed Health check
-    /// must not hide a Google reconnect, and the reverse.
     @ViewBuilder
     private var setupAction: some View {
         let needsHealthAction: Bool = switch model.healthAuthorizationState {
@@ -193,8 +184,6 @@ struct HomeView: View {
             DiagnosticsButton(model: model)
         }
     }
-
-    // MARK: Setup
 
     private var showsSetup: Bool {
         model.healthAuthorizationState != .requestCompleted
@@ -265,7 +254,6 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             Group {
-                // Sync Now stays primary when Health only needs a review.
                 if model.syncReadiness.canSync {
                     button.buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
@@ -369,19 +357,16 @@ private extension View {
 }
 
 extension View {
-    /// Neutral page grays shared with healthmule.uinaf.dev.
     func pageStyle() -> some View {
         scrollContentBackground(.hidden)
             .background(Color("PageBackground"))
     }
 }
 
-/// Shows the latest user-visible operation message unless the status already says it.
 struct OperationNote: View {
     let message: String
     let isFailure: Bool
 
-    /// Home shows sync state in its status; other screens pass `includesSync`.
     init?(state: OperationState, includesSync: Bool = false) {
         switch state {
         case .idle:
@@ -409,7 +394,6 @@ struct DiagnosticsButton: View {
     let model: AppModel
 
     var body: some View {
-        // Exports are snapshots, so preparing again captures later failures.
         Button(
             model.diagnosticsURL == nil ? "Prepare Diagnostics" : "Prepare Again",
             systemImage: "doc.badge.gearshape"
@@ -427,7 +411,6 @@ struct DiagnosticsButton: View {
     }
 }
 
-/// A ring with the completed count; the full progress text stays for VoiceOver.
 struct SyncDayProgressView: View {
     let progress: SyncProgress
 

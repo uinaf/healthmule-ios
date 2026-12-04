@@ -269,7 +269,6 @@ actor DriveAPIClient {
         defer { isTrashingExports = false }
         var trashedCount = 0
         do {
-            // Drain old background transfers before changing any remote files.
             try await clearActiveAccount()
             let generation = activationGeneration
             let items = try await exportItemsForTrash(accountID: accountID)
@@ -311,7 +310,6 @@ actor DriveAPIClient {
         var ids: Set<String> = []
         var pageToken: String?
         var seenPageTokens: Set<String> = []
-        // Finish discovery before trashing; mutating pages while listing can skip files.
         for _ in 0..<Self.maximumDiscoveryPages {
             try Task.checkCancellation()
             var components = URLComponents(url: Self.filesBaseURL, resolvingAgainstBaseURL: false)!
@@ -572,9 +570,6 @@ actor DriveAPIClient {
                 where status == 404
             {
                 if cacheSnapshot.status == .pendingCreate {
-                    // A pre-generated ID is cached before its background
-                    // create is scheduled. A transient 404 can therefore mean
-                    // that create is still in flight.
                     reservedCreateFileID = cachedFileID
                 } else {
                     guard await metadataStore.removeFileID(
@@ -735,8 +730,6 @@ actor DriveAPIClient {
             } catch DriveAPIError.remote(let patchStatus, _, _)
                 where patchStatus == 404
             {
-                // The create may still be completing remotely. Keep the
-                // pending reservation and retry without allocating a new ID.
                 throw DriveAPIError.accountNotReady
             }
             guard await metadataStore.setFileID(
@@ -859,10 +852,7 @@ actor DriveAPIClient {
                         }
                     } catch DriveAPIError.remote(let fetchStatus, _, _)
                         where fetchStatus == 404
-                    {
-                        // A crash may leave a cached pre-generated ID that no
-                        // longer resolves. Fall through and choose a fresh ID.
-                    }
+                    {}
                 }
             }
             await clearFolderID(kind: kind, accountID: accountID)
