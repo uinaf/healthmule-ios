@@ -17,7 +17,7 @@ jobs:
   resolve:
     name: Resolve Package.resolved
     if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     permissions:
       # Commit the lock, then dispatch Verify: GITHUB_TOKEN pushes start no runs.
@@ -30,6 +30,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+
+      - name: Select Xcode 27.2
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: "27.2"
 
       - name: Resolve packages
         run: |
