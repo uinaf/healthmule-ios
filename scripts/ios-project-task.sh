@@ -60,15 +60,39 @@ case "${task}" in
       "${package_resolution_flags[@]}" \
       CODE_SIGNING_ALLOWED=NO
     ;;
-  test | smoke)
+  test)
+    destination="$(./scripts/simulator-destination.sh)"
+    workers="${HEALTHMULE_TEST_WORKERS:-2}"
+
+    ./scripts/xcodebuild.sh build-for-testing \
+      -quiet \
+      -project HealthMule.xcodeproj \
+      -scheme HealthMule \
+      -destination "${destination}" \
+      -derivedDataPath .artifacts/DerivedData \
+      "${package_resolution_flags[@]}" \
+      CODE_SIGNING_ALLOWED=YES \
+      CODE_SIGNING_REQUIRED=NO \
+      CODE_SIGN_IDENTITY=-
+
+    exec ./scripts/xcodebuild.sh test-without-building \
+      -quiet \
+      -project HealthMule.xcodeproj \
+      -scheme HealthMule \
+      -destination "${destination}" \
+      -derivedDataPath .artifacts/DerivedData \
+      -parallel-testing-enabled YES \
+      -parallel-testing-worker-count "${workers}" \
+      -collect-test-diagnostics never \
+      -enableCodeCoverage NO \
+      "${package_resolution_flags[@]}" \
+      CODE_SIGNING_ALLOWED=YES \
+      CODE_SIGNING_REQUIRED=NO \
+      CODE_SIGN_IDENTITY=-
+    ;;
+  smoke)
     destination="$(./scripts/simulator-destination.sh)"
     simulator_id="${destination##*=}"
-    set --
-    if [[ "${task}" == "smoke" ]]; then
-      set -- \
-        "$@" \
-        "-only-testing:HealthMuleUITests/HealthMuleUITests/testAppShellUsesFocusedNavigation"
-    fi
 
     exec ./scripts/with-simulator-lifecycle.sh \
       "${simulator_id}" \
@@ -76,7 +100,7 @@ case "${task}" in
       -quiet \
       -project HealthMule.xcodeproj \
       -scheme HealthMule \
-      "$@" \
+      "-only-testing:HealthMuleUITests/HealthMuleUITests/testAppShellUsesFocusedNavigation" \
       -destination "${destination}" \
       -derivedDataPath .artifacts/DerivedData \
       "${package_resolution_flags[@]}" \

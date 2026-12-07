@@ -1,6 +1,72 @@
 import XCTest
 
-final class HealthMuleUITests: XCTestCase {
+class HealthMuleUITestCase: XCTestCase {
+    @MainActor
+    func confirmAlertCancels(
+        action: String,
+        title: String,
+        in app: XCUIApplication
+    ) {
+        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
+        let button = app.buttons[action]
+        scrollTo(button, in: app)
+        button.tap()
+        let alert = app.alerts[title]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        capture("alert-\(action)", from: app)
+        alert.buttons["Cancel"].tap()
+        XCTAssertFalse(alert.exists)
+    }
+
+    @MainActor
+    func launch(
+        additionalArguments: [String] = []
+    ) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--ui-testing"] + additionalArguments
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    func capture(
+        _ name: String,
+        from app: XCUIApplication
+    ) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 where !(element.exists && element.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.isHittable)
+    }
+
+    @MainActor
+    func element(
+        _ identifier: String,
+        in app: XCUIApplication
+    ) -> XCUIElement {
+        app.descendants(matching: .any)[identifier]
+    }
+
+    @MainActor
+    func value(
+        of identifier: String,
+        in app: XCUIApplication
+    ) -> String {
+        let element = element(identifier, in: app)
+        return [element.label, element.value as? String ?? ""]
+            .joined(separator: " ")
+    }
+}
+
+final class HealthMuleNavigationAndSetupUITests: HealthMuleUITestCase {
     @MainActor
     func testAppIsOneScreenWithoutTabs() throws {
         let app = launch(additionalArguments: ["--ui-ready"])
@@ -60,6 +126,24 @@ final class HealthMuleUITests: XCTestCase {
     }
 
     @MainActor
+    func testInitialLoadingShowsNoPersistedSyncFacts() throws {
+        let app = launch(additionalArguments: ["--ui-initial-loading"])
+
+        XCTAssertTrue(app.staticTexts["Loading"].waitForExistence(timeout: 10))
+        XCTAssertFalse(element("last-sync-fact", in: app).exists)
+    }
+
+    @MainActor
+    func testHomeHidesSyncFactsBeforeFirstSync() throws {
+        let app = launch(additionalArguments: ["--ui-ready"])
+
+        XCTAssertTrue(element("sync-now-action", in: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(element("last-sync-fact", in: app).exists)
+    }
+}
+
+final class HealthMuleSyncAndFailureUITests: HealthMuleUITestCase {
+    @MainActor
     func testSyncShowsDayProgressAndDisablesSyncAction() throws {
         let app = launch(additionalArguments: [
             "--ui-ready",
@@ -90,22 +174,6 @@ final class HealthMuleUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Syncing"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["sync-detail"].label, "Starting")
-    }
-
-    @MainActor
-    func testInitialLoadingShowsNoPersistedSyncFacts() throws {
-        let app = launch(additionalArguments: ["--ui-initial-loading"])
-
-        XCTAssertTrue(app.staticTexts["Loading"].waitForExistence(timeout: 10))
-        XCTAssertFalse(element("last-sync-fact", in: app).exists)
-    }
-
-    @MainActor
-    func testHomeHidesSyncFactsBeforeFirstSync() throws {
-        let app = launch(additionalArguments: ["--ui-ready"])
-
-        XCTAssertTrue(element("sync-now-action", in: app).waitForExistence(timeout: 10))
-        XCTAssertFalse(element("last-sync-fact", in: app).exists)
     }
 
     @MainActor
@@ -153,7 +221,9 @@ final class HealthMuleUITests: XCTestCase {
             app.terminate()
         }
     }
+}
 
+final class HealthMuleSettingsAndRecoveryUITests: HealthMuleUITestCase {
     @MainActor
     func testHistorySelectionStaysEditableAndNeedsApplyDuringSync() throws {
         let app = launch(additionalArguments: ["--ui-ready", "--ui-operation-working", "--ui-show-settings"])
@@ -260,7 +330,9 @@ final class HealthMuleUITests: XCTestCase {
         XCTAssertTrue(element("sync-now-action", in: app).isEnabled)
         XCTAssertTrue(element("health-authorization-action", in: app).exists)
     }
+}
 
+final class HealthMuleFailureAndReceiptUITests: HealthMuleUITestCase {
     @MainActor
     func testPermanentFailureIsNotAdvertisedAsRetryable() throws {
         let app = launch(additionalArguments: ["--ui-ready", "--ui-permanent-failure"])
@@ -298,7 +370,9 @@ final class HealthMuleUITests: XCTestCase {
         XCTAssertTrue(value(of: "automatic-activity-latest", in: empty).contains("None"))
         XCTAssertTrue(value(of: "automatic-activity-schedule", in: empty).contains("None"))
     }
+}
 
+final class HealthMuleUITests: HealthMuleUITestCase {
     @MainActor
     func testAgentHarnessCapturesCriticalStates() throws {
         let states: [(String, [String])] = [
@@ -324,69 +398,4 @@ final class HealthMuleUITests: XCTestCase {
             app.terminate()
         }
     }
-
-    @MainActor
-    private func confirmAlertCancels(
-        action: String,
-        title: String,
-        in app: XCUIApplication
-    ) {
-        XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
-        let button = app.buttons[action]
-        scrollTo(button, in: app)
-        button.tap()
-        let alert = app.alerts[title]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
-        capture("alert-\(action)", from: app)
-        alert.buttons["Cancel"].tap()
-        XCTAssertFalse(alert.exists)
-    }
-
-    @MainActor
-    private func launch(
-        additionalArguments: [String] = []
-    ) -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ui-testing"] + additionalArguments
-        app.launch()
-        return app
-    }
-
-    @MainActor
-    private func capture(
-        _ name: String,
-        from app: XCUIApplication
-    ) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
-    @MainActor
-    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !(element.exists && element.isHittable) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(element.isHittable)
-    }
-
-    @MainActor
-    private func element(
-        _ identifier: String,
-        in app: XCUIApplication
-    ) -> XCUIElement {
-        app.descendants(matching: .any)[identifier]
-    }
-
-    @MainActor
-    private func value(
-        of identifier: String,
-        in app: XCUIApplication
-    ) -> String {
-        let element = element(identifier, in: app)
-        return [element.label, element.value as? String ?? ""]
-            .joined(separator: " ")
-    }
-
 }
