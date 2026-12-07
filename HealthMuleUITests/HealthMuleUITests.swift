@@ -140,6 +140,18 @@ final class HealthMuleNavigationAndSetupUITests: HealthMuleUITestCase {
         XCTAssertTrue(element("sync-now-action", in: app).waitForExistence(timeout: 10))
         XCTAssertFalse(element("last-sync-fact", in: app).exists)
     }
+
+    @MainActor
+    func testSyncedHomeRendersInDarkAndAccessibilityModes() throws {
+        let dark = launch(additionalArguments: ["--ui-ready", "--ui-synced", "--ui-dark-mode"])
+        XCTAssertTrue(element("home-screen", in: dark).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("last-sync-fact", in: dark).exists)
+        dark.terminate()
+
+        let accessible = launch(additionalArguments: ["--ui-ready", "--ui-accessibility-text"])
+        XCTAssertTrue(element("home-screen", in: accessible).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("sync-now-action", in: accessible).exists)
+    }
 }
 
 final class HealthMuleSyncAndFailureUITests: HealthMuleUITestCase {
@@ -266,6 +278,13 @@ final class HealthMuleSettingsAndRecoveryUITests: HealthMuleUITestCase {
         scrollTo(discard, in: app)
         discard.tap()
         XCTAssertFalse(apply.exists)
+    }
+
+    @MainActor
+    func testReadableHealthMetricsRenderOnMetricsScreen() throws {
+        let app = launch(additionalArguments: ["--ui-ready", "--ui-show-metrics", "--ui-health-readable"])
+        XCTAssertTrue(element("metrics-screen", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(app.switches["metric-toggle-sleep"].exists)
     }
 
     @MainActor

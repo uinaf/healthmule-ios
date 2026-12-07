@@ -17,7 +17,7 @@ concurrency:
 jobs:
   verify:
     name: Full iOS and UI suite
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/') && !endsWith(github.actor, '[bot]') && vars.CI_RUNNER_MACOS || 'xcode-27' }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !startsWith(github.head_ref || github.ref_name, 'dependabot/') && !startsWith(github.head_ref || github.ref_name, 'renovate/') && !endsWith(github.actor, '[bot]') && vars.CI_RUNNER_MACOS || 'xcode-27' }}
     timeout-minutes: 25
 
     steps:
@@ -43,32 +43,52 @@ jobs:
         run: |
           printf 'COMPILATION_CACHE_ENABLE_CACHING = YES\n' > "${RUNNER_TEMP}/compilation-cache.xcconfig"
           printf 'XCODE_XCCONFIG_FILE=%s\n' "${RUNNER_TEMP}/compilation-cache.xcconfig" >> "${GITHUB_ENV}"
+          printf 'HEALTHMULE_CAS_WEEK=%s\n' "$(date -u +%G-%V)" >> "${GITHUB_ENV}"
 
       - name: Restore Xcode dependency cache
+        id: dep-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .artifacts/toolchain
             .artifacts/xcodegen
             .artifacts/DerivedData/SourcePackages
-            HealthMule.xcodeproj
-            HealthMuleApp/Resources/Info.plist
-          key: verify-xcode-dependencies-v4-${{ github.event.repository.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'HealthMule.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'project.yml', 'scripts/install-xcodegen.sh') }}
+          key: verify-xcode-dependencies-v5-${{ github.event.repository.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'HealthMule.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'project.yml', 'scripts/install-xcodegen.sh') }}
 
       - name: Restore Xcode compilation cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .artifacts/DerivedData/CompilationCache.noindex
-          key: full-verify-xcode-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ github.sha }}
+          key: full-verify-xcode-cas-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ env.HEALTHMULE_CAS_WEEK }}-${{ github.sha }}
           restore-keys: |
-            full-verify-xcode-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-
+            full-verify-xcode-cas-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ env.HEALTHMULE_CAS_WEEK }}-
+            full-verify-xcode-cas-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-
 
       - name: Run full verification
         run: make verify-full
+
+      - name: Save Xcode dependency cache
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dep-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .artifacts/toolchain
+            .artifacts/xcodegen
+            .artifacts/DerivedData/SourcePackages
+          key: verify-xcode-dependencies-v5-${{ github.event.repository.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'HealthMule.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'project.yml', 'scripts/install-xcodegen.sh') }}
 
       - name: Save Xcode compilation cache
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .artifacts/DerivedData/CompilationCache.noindex
-          key: full-verify-xcode-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ github.sha }}
+          key: full-verify-xcode-cas-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ env.HEALTHMULE_CAS_WEEK }}-${{ github.sha }}
+
+      - name: Upload test result bundle
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-verify-xcresult
+          path: .artifacts/FullVerify.xcresult
+          if-no-files-found: ignore
+          retention-days: 5
