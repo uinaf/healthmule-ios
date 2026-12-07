@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       compile: ${{ contains(fromJSON(steps.changes.outputs.changes), 'compile') }}
+      macos-runner: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/') && !endsWith(github.actor, '[bot]') && vars.CI_RUNNER_MACOS || 'xcode-27' }}
     steps:
       - id: changes
         uses: uinaf/.github/.github/actions/changes@2997e8f1e620674296bf32c95eb224ec07bc782e # v4.0.4
@@ -84,8 +85,8 @@ jobs:
     name: Compile app and Watch app
     needs: changes
     if: needs.changes.outputs.compile == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 20
+    runs-on: ${{ needs.changes.outputs.macos-runner }}
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
