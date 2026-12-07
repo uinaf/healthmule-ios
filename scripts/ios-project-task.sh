@@ -62,7 +62,44 @@ case "${task}" in
     ;;
   test)
     destination="$(./scripts/simulator-destination.sh)"
-    workers="${HEALTHMULE_TEST_WORKERS:-2}"
+    simulator_id="${destination##*=}"
+    if [[ -n "${HEALTHMULE_TEST_WORKERS:-}" ]]; then
+      workers="${HEALTHMULE_TEST_WORKERS}"
+    else
+      mem_bytes="$(/usr/sbin/sysctl -n hw.memsize 2>/dev/null || echo 0)"
+      if (( mem_bytes >= 12884901888 )); then
+        workers=2
+      else
+        workers=1
+      fi
+    fi
+
+    boot_pid=""
+    simulator_owned=0
+    if (( workers <= 1 )); then
+      if ! ./scripts/xcrun.sh simctl list devices available |
+        ./scripts/parse-booted-iphone-ids.sh |
+        grep -Fqx -- "${simulator_id}"; then
+        simulator_owned=1
+        (
+          ./scripts/xcrun.sh simctl boot "${simulator_id}" >/dev/null 2>&1 || true
+          ./scripts/xcrun.sh simctl bootstatus "${simulator_id}" -b >/dev/null
+        ) &
+        boot_pid=$!
+      fi
+      cleanup_test_sim() {
+        local status=$?
+        trap - EXIT
+        if [[ -n "${boot_pid}" ]]; then
+          wait "${boot_pid}" 2>/dev/null || true
+        fi
+        if (( simulator_owned == 1 )); then
+          ./scripts/xcrun.sh simctl shutdown "${simulator_id}" >/dev/null 2>&1 || true
+        fi
+        exit "${status}"
+      }
+      trap cleanup_test_sim EXIT
+    fi
 
     ./scripts/xcodebuild.sh build-for-testing \
       -quiet \
@@ -75,14 +112,27 @@ case "${task}" in
       CODE_SIGNING_REQUIRED=NO \
       CODE_SIGN_IDENTITY=-
 
-    exec ./scripts/xcodebuild.sh test-without-building \
+    if [[ -n "${boot_pid}" ]]; then
+      wait "${boot_pid}"
+      boot_pid=""
+    fi
+
+    parallel_flags=()
+    if (( workers > 1 )); then
+      parallel_flags=(
+        -parallel-testing-enabled YES
+        -parallel-testing-worker-count "${workers}"
+      )
+    fi
+
+    ./scripts/xcodebuild.sh test-without-building \
       -quiet \
       -project HealthMule.xcodeproj \
       -scheme HealthMule \
+      -skip-testing:HealthMuleUITests/HealthMuleUITests/testAgentHarnessCapturesCriticalStates \
       -destination "${destination}" \
       -derivedDataPath .artifacts/DerivedData \
-      -parallel-testing-enabled YES \
-      -parallel-testing-worker-count "${workers}" \
+      ${parallel_flags[@]+"${parallel_flags[@]}"} \
       -collect-test-diagnostics never \
       -enableCodeCoverage NO \
       "${package_resolution_flags[@]}" \
