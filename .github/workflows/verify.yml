@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       compile: ${{ contains(fromJSON(steps.changes.outputs.changes), 'compile') }}
-      macos-runner: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/') && !endsWith(github.actor, '[bot]') && vars.CI_RUNNER_MACOS || 'xcode-27' }}
+      macos-runner: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !startsWith(github.head_ref || github.ref_name, 'dependabot/') && !startsWith(github.head_ref || github.ref_name, 'renovate/') && !endsWith(github.actor, '[bot]') && vars.CI_RUNNER_MACOS || 'xcode-27' }}
     steps:
       - id: changes
         uses: uinaf/.github/.github/actions/changes@2997e8f1e620674296bf32c95eb224ec07bc782e # v4.0.4
@@ -85,8 +85,8 @@ jobs:
     name: Compile app and Watch app
     needs: changes
     if: needs.changes.outputs.compile == 'true'
-    runs-on: ${{ needs.changes.outputs.macos-runner }}
-    timeout-minutes: 15
+    runs-on: ${{ needs.changes.outputs.macos-runner || 'xcode-27' }}
+    timeout-minutes: 20
 
     steps:
       - name: Check out repository
@@ -108,18 +108,27 @@ jobs:
           echo "hash=${version_hash}" >> "${GITHUB_OUTPUT}"
 
       - name: Restore Xcode dependency cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: dep-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .artifacts/toolchain
             .artifacts/xcodegen
             .artifacts/DerivedData/SourcePackages
-            HealthMule.xcodeproj
-            HealthMuleApp/Resources/Info.plist
-          key: verify-xcode-dependencies-v4-${{ github.event.repository.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'HealthMule.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'project.yml', 'scripts/install-xcodegen.sh') }}
+          key: verify-xcode-dependencies-v5-${{ github.event.repository.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'HealthMule.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'project.yml', 'scripts/install-xcodegen.sh') }}
 
       - name: Build unsigned app and Watch app
         run: make build
+
+      - name: Save Xcode dependency cache
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dep-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .artifacts/toolchain
+            .artifacts/xcodegen
+            .artifacts/DerivedData/SourcePackages
+          key: verify-xcode-dependencies-v5-${{ github.event.repository.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'HealthMule.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'project.yml', 'scripts/install-xcodegen.sh') }}
 
   verify:
     needs: [changes, swift, compile]

@@ -63,11 +63,16 @@ case "${task}" in
   test)
     destination="$(./scripts/simulator-destination.sh)"
     simulator_id="${destination##*=}"
+    min_parallel_ram_bytes=12884901888
     if [[ -n "${HEALTHMULE_TEST_WORKERS:-}" ]]; then
+      if [[ ! "${HEALTHMULE_TEST_WORKERS}" =~ ^[1-9][0-9]*$ ]]; then
+        echo "error: HEALTHMULE_TEST_WORKERS must be a positive integer; got '${HEALTHMULE_TEST_WORKERS}'." >&2
+        exit 64
+      fi
       workers="${HEALTHMULE_TEST_WORKERS}"
     else
       mem_bytes="$(/usr/sbin/sysctl -n hw.memsize 2>/dev/null || echo 0)"
-      if (( mem_bytes >= 12884901888 )); then
+      if [[ "${mem_bytes}" =~ ^[0-9]+$ ]] && (( mem_bytes >= min_parallel_ram_bytes )); then
         workers=2
       else
         workers=1
@@ -76,30 +81,33 @@ case "${task}" in
 
     boot_pid=""
     simulator_owned=0
+    cleanup_test_sim() {
+      local status=$?
+      trap - EXIT INT TERM
+      if [[ -n "${boot_pid}" ]]; then
+        kill "${boot_pid}" 2>/dev/null || true
+        wait "${boot_pid}" 2>/dev/null || true
+      fi
+      if (( simulator_owned == 1 )); then
+        ./scripts/xcrun.sh simctl shutdown "${simulator_id}" >/dev/null 2>&1 || true
+      fi
+      exit "${status}"
+    }
     if (( workers <= 1 )); then
+      trap cleanup_test_sim EXIT INT TERM
       if ! ./scripts/xcrun.sh simctl list devices available |
         ./scripts/parse-booted-iphone-ids.sh |
         grep -Fqx -- "${simulator_id}"; then
-        simulator_owned=1
-        (
-          ./scripts/xcrun.sh simctl boot "${simulator_id}" >/dev/null 2>&1 || true
-          ./scripts/xcrun.sh simctl bootstatus "${simulator_id}" -b >/dev/null
-        ) &
+        if ./scripts/xcrun.sh simctl boot "${simulator_id}" >/dev/null 2>&1; then
+          simulator_owned=1
+        fi
+        ./scripts/xcrun.sh simctl bootstatus "${simulator_id}" -b >/dev/null &
         boot_pid=$!
       fi
-      cleanup_test_sim() {
-        local status=$?
-        trap - EXIT
-        if [[ -n "${boot_pid}" ]]; then
-          wait "${boot_pid}" 2>/dev/null || true
-        fi
-        if (( simulator_owned == 1 )); then
-          ./scripts/xcrun.sh simctl shutdown "${simulator_id}" >/dev/null 2>&1 || true
-        fi
-        exit "${status}"
-      }
-      trap cleanup_test_sim EXIT
     fi
+
+    result_bundle=".artifacts/FullVerify.xcresult"
+    rm -rf "${result_bundle}"
 
     ./scripts/xcodebuild.sh build-for-testing \
       -quiet \
@@ -117,11 +125,14 @@ case "${task}" in
       boot_pid=""
     fi
 
-    parallel_flags=()
     if (( workers > 1 )); then
       parallel_flags=(
         -parallel-testing-enabled YES
         -parallel-testing-worker-count "${workers}"
+      )
+    else
+      parallel_flags=(
+        -parallel-testing-enabled NO
       )
     fi
 
@@ -132,7 +143,11 @@ case "${task}" in
       -skip-testing:HealthMuleUITests/HealthMuleUITests/testAgentHarnessCapturesCriticalStates \
       -destination "${destination}" \
       -derivedDataPath .artifacts/DerivedData \
-      ${parallel_flags[@]+"${parallel_flags[@]}"} \
+      -resultBundlePath "${result_bundle}" \
+      "${parallel_flags[@]}" \
+      -test-timeouts-enabled YES \
+      -default-test-execution-time-allowance 120 \
+      -maximum-test-execution-time-allowance 300 \
       -collect-test-diagnostics never \
       -enableCodeCoverage NO \
       "${package_resolution_flags[@]}" \
@@ -150,7 +165,7 @@ case "${task}" in
       -quiet \
       -project HealthMule.xcodeproj \
       -scheme HealthMule \
-      "-only-testing:HealthMuleUITests/HealthMuleUITests/testAppShellUsesFocusedNavigation" \
+      "-only-testing:HealthMuleUITests/HealthMuleNavigationAndSetupUITests/testAppIsOneScreenWithoutTabs" \
       -destination "${destination}" \
       -derivedDataPath .artifacts/DerivedData \
       "${package_resolution_flags[@]}" \
