@@ -17,16 +17,7 @@ concurrency:
 jobs:
   verify:
     name: Full iOS and UI suite
-    runs-on: >-
-      ${{
-        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        && !startsWith(github.head_ref, 'dependabot/')
-        && !startsWith(github.head_ref, 'renovate/')
-        && !endsWith(github.actor, '[bot]')
-        && vars.CI_RUNNER_MACOS != ''
-        && vars.CI_RUNNER_MACOS
-        || 'xcode-27'
-      }}
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/') && !endsWith(github.actor, '[bot]') && vars.CI_RUNNER_MACOS || 'xcode-27' }}
     timeout-minutes: 15
 
     steps:
