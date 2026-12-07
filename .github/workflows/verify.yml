@@ -84,8 +84,17 @@ jobs:
     name: Compile app and Watch app
     needs: changes
     if: needs.changes.outputs.compile == 'true'
-    runs-on: xcode-27
-    timeout-minutes: 20
+    runs-on: >-
+      ${{
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        && !startsWith(github.head_ref, 'dependabot/')
+        && !startsWith(github.head_ref, 'renovate/')
+        && !endsWith(github.actor, '[bot]')
+        && vars.CI_RUNNER_MACOS != ''
+        && vars.CI_RUNNER_MACOS
+        || 'xcode-27'
+      }}
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository

@@ -1,19 +1,32 @@
 name: Full Verify
 
 on:
+  pull_request:
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: full-verify-${{ github.ref }}
-  cancel-in-progress: true
+  group: full-verify-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
     name: Full iOS and UI suite
-    runs-on: xcode-27
+    runs-on: >-
+      ${{
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        && !startsWith(github.head_ref, 'dependabot/')
+        && !startsWith(github.head_ref, 'renovate/')
+        && !endsWith(github.actor, '[bot]')
+        && vars.CI_RUNNER_MACOS != ''
+        && vars.CI_RUNNER_MACOS
+        || 'xcode-27'
+      }}
     timeout-minutes: 15
 
     steps:
@@ -27,5 +40,44 @@ jobs:
         with:
           xcode-version: "27.2"
 
+      - name: Fingerprint Xcode toolchain
+        id: xcode-toolchain
+        run: |
+          xcode_version="$(./scripts/xcodebuild.sh -version)"
+          printf '%s\n' "${xcode_version}"
+          version_hash="$(printf '%s' "${xcode_version}" | shasum -a 256 | cut -d ' ' -f 1)"
+          echo "hash=${version_hash}" >> "${GITHUB_OUTPUT}"
+
+      - name: Enable Xcode compilation caching
+        run: |
+          printf 'COMPILATION_CACHE_ENABLE_CACHING = YES\n' > "${RUNNER_TEMP}/compilation-cache.xcconfig"
+          printf 'XCODE_XCCONFIG_FILE=%s\n' "${RUNNER_TEMP}/compilation-cache.xcconfig" >> "${GITHUB_ENV}"
+
+      - name: Restore Xcode dependency cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .artifacts/toolchain
+            .artifacts/xcodegen
+            .artifacts/DerivedData/SourcePackages
+            HealthMule.xcodeproj
+            HealthMuleApp/Resources/Info.plist
+          key: verify-xcode-dependencies-v4-${{ github.event.repository.name }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ hashFiles('Package.swift', 'HealthMule.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'project.yml', 'scripts/install-xcodegen.sh') }}
+
+      - name: Restore Xcode compilation cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .artifacts/DerivedData/CompilationCache.noindex
+          key: full-verify-xcode-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ github.sha }}
+          restore-keys: |
+            full-verify-xcode-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-
+
       - name: Run full verification
         run: make verify-full
+
+      - name: Save Xcode compilation cache
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .artifacts/DerivedData/CompilationCache.noindex
+          key: full-verify-xcode-cas-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-${{ github.sha }}
