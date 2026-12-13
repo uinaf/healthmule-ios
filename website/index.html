@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HealthMule — Apple Health, in your own files</title>
-  <meta name="description" content="Export selected Apple Health metrics as daily JSON files in your own Google Drive. Read-only access. No developer backend, ads, or analytics.">
+  <meta name="description" content="Export selected Apple Health metrics as daily JSON files in your own Google Drive. Read-only access. No ads or analytics.">
   <link rel="canonical" href="https://healthmule.uinaf.dev/">
   <link rel="icon" href="/assets/icon.png" type="image/png">
   <link rel="stylesheet" href="/styles.css">
@@ -20,10 +20,10 @@
   <main id="main" class="wrap">
     <section class="hero" aria-labelledby="hero-title">
       <h1 id="hero-title">Apple Health to Google Drive.</h1>
-      <p class="intro">Daily JSON exports of the metrics you choose. <br>Read-only HealthKit access, with no developer backend.</p>
+      <p class="intro">Choose your metrics. HealthMule saves a JSON file for each day directly to your Google Drive.</p>
       <p class="availability">For iPhone and Apple Watch. App Store release in preparation.</p>
     </section>
-    <section class="app-preview" aria-label="Explore HealthMule" aria-describedby="preview-note">
+    <section class="app-preview" aria-label="Explore HealthMule">
       <fieldset class="preview-controls">
         <legend class="visually-hidden">Choose an app screen</legend>
         <label><input type="radio" name="preview" id="preview-home" checked><span>Home</span></label>
@@ -31,18 +31,17 @@
         <label><input type="radio" name="preview" id="preview-sync"><span>Sync</span></label>
       </fieldset>
       <div class="screens">
-        <figure class="preview-home"><img src="/assets/home-dark.webp" width="660" height="1435" alt="HealthMule Home in dark mode, ready for the first sync, with export range and Drive details." fetchpriority="high"><figcaption>Sync, export range, and Drive on one screen.</figcaption></figure>
-        <figure class="preview-metrics"><img src="/assets/metrics.webp" width="660" height="1435" alt="HealthMule Metrics with the nine supported health metric toggles enabled." loading="lazy"><figcaption>Choose which health metrics to include.</figcaption></figure>
-        <figure class="preview-sync"><img src="/assets/sync-in-progress.webp" width="660" height="1435" alt="HealthMule sync progress, showing Processing 12 of 30 days and the current date." loading="lazy"><figcaption>Follow daily records as they are prepared.</figcaption></figure>
+        <figure class="preview-home"><img src="/assets/home-dark.webp" width="660" height="1435" alt="HealthMule Home in dark mode, ready for the first sync, with export range and Drive details." fetchpriority="high"><figcaption>Review your sync settings.</figcaption></figure>
+        <figure class="preview-metrics"><img src="/assets/metrics.webp" width="660" height="1435" alt="HealthMule Metrics with the nine supported health metric toggles enabled." loading="lazy"><figcaption>Choose what to export.</figcaption></figure>
+        <figure class="preview-sync"><img src="/assets/sync-in-progress.webp" width="660" height="1435" alt="HealthMule sync progress, showing Processing 12 of 30 days and the current date." loading="lazy"><figcaption>Track your export day by day.</figcaption></figure>
       </div>
-      <p class="preview-note" id="preview-note">Simulator previews with sample states, not live Drive uploads.</p>
     </section>
     <section class="facts" aria-label="Export and privacy">
-      <div><h2>Read-only HealthKit.</h2><p>Select from nine supported health types. HealthMule never writes to your Apple Health records.</p></div>
-      <div><h2>Your Drive, your copy.</h2><p>Daily JSON and a manifest in <code>Apple Health Sync/</code>. Access is limited to files created by or shared with the app.</p></div>
-      <div><h2>No ads. No analytics.</h2><p>Your iPhone sends exports directly to Google Drive. Disconnecting leaves your existing files in place.</p></div>
+      <div><h2>Read-only access.</h2><p>Choose from nine metrics. HealthMule can read your Apple Health data but can’t change it.</p></div>
+      <div><h2>Your Drive, your copy.</h2><p>HealthMule can only access files it creates or you share with it. Your exports stay in Drive when you disconnect.</p></div>
+      <div><h2>No ads. No analytics.</h2><p>Your data goes straight from your iPhone to Google Drive. We never receive a copy.</p></div>
     </section>
-    <p class="platform-note">The Watch shows sync status. iOS controls background timing; open the iPhone app to start a sync.</p>
+    <p class="platform-note">Check progress or request a sync from your Apple Watch. Your iPhone handles the export.</p>
   </main>
   <footer class="footer wrap"><span>Made by <a href="https://uinaf.dev">uinaf.dev</a></span><div class="footer-links"><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="mailto:dev@uinaf.dev">Support</a></div></footer>
 </body>
