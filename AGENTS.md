@@ -28,8 +28,8 @@ only a signed device can prove.
 
 `make verify` parses app and iOS test sources without type-checking them.
 App, Watch, and UI changes also need `make build` or `make smoke`.
-`make verify-full` adds the Xcode unit and UI test suites (`make harness`
-captures the 14 visual-review screenshots).
+`make verify-full` adds the Xcode unit and UI test suites. `make harness`
+captures the visual-review screenshots under `.artifacts/agent-harness`.
 
 ## Delivery
 
