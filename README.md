@@ -37,10 +37,12 @@ make verify
 The [website](https://healthmule.uinaf.dev),
 [privacy policy](https://healthmule.uinaf.dev/privacy/), and
 [terms](https://healthmule.uinaf.dev/terms/) are static files in `website/`,
-served by the Worker in [wrangler.jsonc](wrangler.jsonc). Preview:
+served by the Worker in [wrangler.jsonc](wrangler.jsonc). Cloudflare Workers
+Builds deploys changes to `website/` or `wrangler.jsonc` on `main`.
+Preview with the site's security headers:
 
 ```sh
-python3 -m http.server 8765 --directory website
+npx --yes wrangler@4.176.0 dev --port 8765
 ```
 
 ## Documentation
