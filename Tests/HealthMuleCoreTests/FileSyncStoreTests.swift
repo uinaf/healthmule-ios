@@ -842,6 +842,38 @@ struct FileSyncStoreTests {
         )
     }
 
+    @Test(arguments: [true, false])
+    func lateManifestResultCannotSettleRefreshedContents(success: Bool) async throws {
+        let directory = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = try FileSyncStore(rootDirectory: directory)
+        var manifest = try makeTestManifest(for: makeRecord())
+        _ = try await store.stageManifest(manifest)
+        let old = try #require(try await store.dueArtifacts(at: Date()).first)
+        manifest.lastSuccessfulSyncAt = try ISO8601Timestamp(
+            rawValue: "2026-07-23T18:20:00+03:00"
+        )
+        let current = try await store.refreshPendingManifest(manifest)
+        try #require(old.revision == current.revision)
+        try #require(old.contents != current.contents)
+
+        if success {
+            try await store.markUploaded(old)
+        } else {
+            try await store.markFailed(
+                old, error: .permanent(code: "rejected"), now: Date(),
+                randomUnit: 0.5, retryPolicy: RetryPolicy()
+            )
+        }
+
+        let reopened = try FileSyncStore(rootDirectory: directory)
+        #expect(try await reopened.dueArtifacts(at: Date()) == [current])
+        try await reopened.markUploaded(current)
+        let settled = try FileSyncStore(rootDirectory: directory)
+        #expect(try await settled.pendingUploadCount() == 0)
+        #expect(try await settled.artifactState(for: .manifest)?.uploadedRevision == current.revision)
+    }
+
     @Test
     func interruptedPendingManifestRefreshPreservesRetryState() async throws {
         let directory = try makeTemporaryDirectory()

@@ -344,14 +344,21 @@ public actor FileSyncStore {
         }
     }
 
+    private func currentUploadState(for artifact: ExportArtifact) -> ArtifactState? {
+        guard
+            let current = state.artifacts[artifact.id.key],
+            current.localRevision == artifact.revision
+        else { return nil }
+        if artifact.id == .manifest,
+           current.contentDigest != SHA256Digest.hexString(of: artifact.contents) {
+            return nil
+        }
+        return current
+    }
+
     public func markUploaded(_ artifact: ExportArtifact) throws {
         try ensureRecovered()
-        guard
-            var artifactState = state.artifacts[artifact.id.key],
-            artifactState.localRevision == artifact.revision
-        else {
-            return
-        }
+        guard var artifactState = currentUploadState(for: artifact) else { return }
 
         artifactState.uploadedRevision = artifact.revision
         var nextState = state
@@ -371,6 +378,7 @@ public actor FileSyncStore {
         retryPolicy: RetryPolicy
     ) throws {
         try ensureRecovered()
+        guard currentUploadState(for: artifact) != nil else { return }
         guard let index = state.retryQueue.firstIndex(where: {
             $0.artifactID == artifact.id && $0.revision == artifact.revision
         }) else {
