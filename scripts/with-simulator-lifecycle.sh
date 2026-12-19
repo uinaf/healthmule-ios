@@ -17,7 +17,9 @@ is_booted() {
 cleanup() {
   local status=$?
   trap - EXIT
-  if ! ./scripts/xcrun.sh simctl shutdown "${simulator_id}"; then
+  if ! is_booted; then
+    echo "warning: Simulator ${simulator_id} shut down before the command finished." >&2
+  elif ! ./scripts/xcrun.sh simctl shutdown "${simulator_id}"; then
     echo "warning: Failed to shut down owned Simulator ${simulator_id}." >&2
   fi
   exit "${status}"
