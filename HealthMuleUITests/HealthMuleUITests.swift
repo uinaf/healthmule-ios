@@ -271,9 +271,12 @@ final class HealthMuleSettingsAndRecoveryUITests: HealthMuleUITestCase {
         XCTAssertTrue(element("metrics-screen", in: app).waitForExistence(timeout: 10))
         XCTAssertFalse(element("metrics-apply-action", in: app).exists)
 
-        let sleep = app.switches["metric-toggle-sleep"]
-        scrollTo(sleep, in: app)
-        sleep.switches.firstMatch.tap()
+        let sleep = app.switches["metric-toggle-sleep"].switches
+        let enabled = sleep.matching(NSPredicate(format: "value == '1'")).firstMatch
+        let disabled = sleep.matching(NSPredicate(format: "value == '0'")).firstMatch
+        scrollTo(enabled, in: app)
+        enabled.tap()
+        XCTAssertTrue(disabled.waitForExistence(timeout: 5))
 
         let apply = element("metrics-apply-action", in: app)
         scrollTo(apply, in: app)
@@ -282,6 +285,7 @@ final class HealthMuleSettingsAndRecoveryUITests: HealthMuleUITestCase {
         scrollTo(discard, in: app)
         discard.tap()
         XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(enabled.waitForExistence(timeout: 5))
     }
 
     @MainActor
