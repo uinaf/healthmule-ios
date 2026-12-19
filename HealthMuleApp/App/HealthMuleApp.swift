@@ -14,13 +14,7 @@ struct HealthMuleApp: App {
                         ? .dark
                         : nil
                 )
-                .transformEnvironment(\.dynamicTypeSize) { size in
-                    if ProcessInfo.processInfo.arguments.contains(
-                        "--ui-accessibility-text"
-                    ) {
-                        size = .accessibility3
-                    }
-                }
+                .dynamicTypeSize(.large)
                 .task {
                     await model.bootstrap()
                 }

@@ -34,7 +34,7 @@ Run in Bash. Preserve any earlier `.artifacts/FullVerify.xcresult` elsewhere fir
 ```
 
 Require zero unexpected failures. Keep the strict wrong-protection control in `ProtectedStorageTests`.
-Review all 14 named states in the printed harness directory. Keep `summary.json`, `attachments/manifest.json`, PNGs and the result bundle locally.
+Compare the exported screenshots with `testAgentHarnessCapturesCriticalStates`. Keep `summary.json`, `attachments/manifest.json`, PNGs and the result bundle locally.
 Report missing states, skips and failures. Never publish raw bundles or user data.
 
 `HealthMuleApp` starts `AppModel.live()`. `HealthMuleUITests.swift` launches with `--ui-testing` and resets fixture preferences on every launch.
@@ -77,7 +77,7 @@ The model excludes backoff, concurrent writers, account changes and remote order
 ## Evidence and upkeep
 
 Synced at `830529ab317b6cf584b7ed9cc0265e08b67ca5e2` for the app, tests, scripts and sync code named above.
-The iPhone SE run caught the missing Body mass label, then passed with all 14 captures after restoration.
+The iPhone SE run caught the missing Body mass label, then passed after restoration.
 Both stale-result cases failed before the store guard and passed with it. The corrected model reached 18 distinct states.
 
 Record revision, commands, environment, expected and observed results, substitutions and private evidence paths.

@@ -65,6 +65,8 @@ jobs:
             full-verify-xcode-cas-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-
 
       - name: Run full verification
+        env:
+          HEALTHMULE_TEST_WORKERS: '1'
         run: |
           samples="$RUNNER_TEMP/healthmule-resources.log"
           (

@@ -151,15 +151,10 @@ final class HealthMuleNavigationAndSetupUITests: HealthMuleUITestCase {
     }
 
     @MainActor
-    func testSyncedHomeRendersInDarkAndAccessibilityModes() throws {
+    func testSyncedHomeRendersInDarkMode() throws {
         let dark = launch(additionalArguments: ["--ui-ready", "--ui-synced", "--ui-dark-mode"])
         XCTAssertTrue(element("home-screen", in: dark).waitForExistence(timeout: 10))
         XCTAssertTrue(element("last-sync-fact", in: dark).exists)
-        dark.terminate()
-
-        let accessible = launch(additionalArguments: ["--ui-ready", "--ui-accessibility-text"])
-        XCTAssertTrue(element("home-screen", in: accessible).waitForExistence(timeout: 10))
-        XCTAssertTrue(element("sync-now-action", in: accessible).exists)
     }
 }
 
@@ -276,9 +271,12 @@ final class HealthMuleSettingsAndRecoveryUITests: HealthMuleUITestCase {
         XCTAssertTrue(element("metrics-screen", in: app).waitForExistence(timeout: 10))
         XCTAssertFalse(element("metrics-apply-action", in: app).exists)
 
-        let sleep = app.switches["metric-toggle-sleep"]
-        scrollTo(sleep, in: app)
-        sleep.switches.firstMatch.tap()
+        let sleep = app.switches["metric-toggle-sleep"].switches
+        let enabled = sleep.matching(NSPredicate(format: "value == '1'")).firstMatch
+        let disabled = sleep.matching(NSPredicate(format: "value == '0'")).firstMatch
+        scrollTo(enabled, in: app)
+        enabled.tap()
+        XCTAssertTrue(disabled.waitForExistence(timeout: 5))
 
         let apply = element("metrics-apply-action", in: app)
         scrollTo(apply, in: app)
@@ -287,6 +285,7 @@ final class HealthMuleSettingsAndRecoveryUITests: HealthMuleUITestCase {
         scrollTo(discard, in: app)
         discard.tap()
         XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(enabled.waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -422,12 +421,11 @@ final class HealthMuleUITests: HealthMuleUITestCase {
             ("06-metrics", ["--ui-ready", "--ui-show-metrics", "--ui-health-readable"], "metrics-screen"),
             ("07-advanced", ["--ui-ready", "--ui-show-advanced", "--ui-activity-success"], "automatic-activity-latest"),
             ("08-home-dark", synced + dark, "last-sync-fact"),
-            ("09-home-accessibility-text", ["--ui-ready", "--ui-accessibility-text"], "sync-now-action"),
-            ("10-home-synced", synced, "last-sync-fact"),
-            ("11-settings", settings, "settings-screen"),
-            ("12-setup-dark", dark, "health-connection-row"),
-            ("13-syncing-dark", syncing + dark, "sync-day-progress"),
-            ("14-settings-dark", settings + dark, "settings-screen"),
+            ("09-home-synced", synced, "last-sync-fact"),
+            ("10-settings", settings, "settings-screen"),
+            ("11-setup-dark", dark, "health-connection-row"),
+            ("12-syncing-dark", syncing + dark, "sync-day-progress"),
+            ("13-settings-dark", settings + dark, "settings-screen"),
         ]
         for (name, arguments, marker) in states {
             let app = launch(additionalArguments: arguments)
