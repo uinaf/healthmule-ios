@@ -11,7 +11,7 @@ available_simulator_ids="$(
 )"
 
 booted_simulator_ids="$(
-  ./scripts/xcrun.sh simctl list devices available |
+  ./scripts/xcrun.sh simctl list devices available --json |
     ./scripts/parse-booted-iphone-ids.sh
 )"
 

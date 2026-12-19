@@ -65,7 +65,21 @@ jobs:
             full-verify-xcode-cas-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode-toolchain.outputs.hash }}-
 
       - name: Run full verification
-        run: make verify-full
+        run: |
+          samples="$RUNNER_TEMP/healthmule-resources.log"
+          (
+            while true; do
+              printf '%s pressure=%s free_disk_kib=%s swap=%s\n' \
+                "$(date -u +%FT%TZ)" \
+                "$(sysctl -n kern.memorystatus_vm_pressure_level)" \
+                "$(df -k . | awk 'NR == 2 {print $4}')" \
+                "$(sysctl -n vm.swapusage)"
+              sleep 5
+            done
+          ) > "$samples" &
+          sampler=$!
+          trap 'kill "$sampler" 2>/dev/null || true; wait "$sampler" || true' EXIT
+          make verify-full || { status=$?; cat "$samples"; exit "$status"; }
 
       - name: Save Xcode dependency cache
         if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.dep-cache.outputs.cache-hit != 'true'

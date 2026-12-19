@@ -109,6 +109,8 @@ final class AppModel {
     private var observerStagingFailurePending = false
     private var watchConnectivity: PhoneWatchConnectivityCoordinator?
     private let isUITesting: Bool
+    private let defaultsSuiteName: String?
+    private let defaults: UserDefaults
     private var customBackfillStartValue: String
     private var selectedBackfillStart: String
     private var isBootstrapped = false
@@ -129,7 +131,8 @@ final class AppModel {
         stagingRoot: URL,
         syncCoordinator: LiveSyncCoordinator?,
         syncInitializationError: String?,
-        isUITesting: Bool
+        isUITesting: Bool,
+        defaultsSuiteName: String? = nil
     ) {
         self.googleConfiguration = googleConfiguration
         self.googleAuth = googleAuth
@@ -141,6 +144,9 @@ final class AppModel {
         self.syncCoordinator = syncCoordinator
         self.syncInitializationError = syncInitializationError
         self.isUITesting = isUITesting
+        self.defaultsSuiteName = defaultsSuiteName
+        let defaults = defaultsSuiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        self.defaults = defaults
 
         googleConnection = googleConfiguration.isConfigured
             ? .restoring
@@ -148,7 +154,7 @@ final class AppModel {
         let initialHealthState: HealthAuthorizationState = healthKit.isAvailable
             ? .checking
             : .unavailable
-        let storedEnabledMetrics = Self.loadEnabledMetrics()
+        let storedEnabledMetrics = Self.loadEnabledMetrics(from: defaults)
         enabledMetrics = storedEnabledMetrics
         metricStatuses = HealthMetric.allCases.map {
             MetricStatus(
@@ -160,7 +166,7 @@ final class AppModel {
         }
         syncSummary = .empty
         let storedBackfillRange = BackfillRange(
-            rawValue: UserDefaults.standard.string(forKey: "backfill.range") ?? ""
+            rawValue: defaults.string(forKey: "backfill.range") ?? ""
         ) ?? .thirtyDays
         let localCalendar = LocalDayCalendar.current
         let defaultCustomStart = localCalendar.date(
@@ -168,11 +174,11 @@ final class AppModel {
             value: -29,
             to: localCalendar.startOfDay(for: .now)
         ) ?? .now
-        let storedCustomStartValue = UserDefaults.standard.string(
+        let storedCustomStartValue = defaults.string(
             forKey: "backfill.customStart"
         ).flatMap { value in
             BackfillDateCodec.date(from: value).map { _ in value }
-        } ?? (UserDefaults.standard.object(
+        } ?? (defaults.object(
             forKey: "backfill.customStart"
         ) as? Date).map {
             BackfillDateCodec.string(from: $0)
@@ -182,11 +188,11 @@ final class AppModel {
         ) ?? defaultCustomStart
         backfillRange = storedBackfillRange
         customBackfillStartValue = storedCustomStartValue
-        selectedBackfillStart = UserDefaults.standard.string(
+        selectedBackfillStart = defaults.string(
             forKey: "backfill.selectedStart"
-        ) ?? UserDefaults.standard.string(
+        ) ?? defaults.string(
             forKey: "sync.lastStagedBackfillStart"
-        ) ?? (UserDefaults.standard.object(
+        ) ?? (defaults.object(
             forKey: "backfill.selectedStart"
         ) as? Date).map {
             BackfillDateCodec.string(from: $0)
@@ -197,11 +203,11 @@ final class AppModel {
         )
         isHealthKitAvailable = healthKit.isAvailable
         healthAuthorizationState = initialHealthState
-        UserDefaults.standard.set(
+        defaults.set(
             storedCustomStartValue,
             forKey: "backfill.customStart"
         )
-        UserDefaults.standard.set(
+        defaults.set(
             selectedBackfillStart,
             forKey: "backfill.selectedStart"
         )
@@ -209,27 +215,36 @@ final class AppModel {
 
     static func live() -> AppModel {
         let isUITesting = ProcessInfo.processInfo.arguments.contains("--ui-testing")
+        let suite = isUITesting ? "HealthMule.UITests" : nil
+        if let suite {
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+        }
         let configuration = GoogleOAuthConfiguration.bundled()
         let googleAuth = GoogleAuthService(configuration: configuration)
-        let healthKit = HealthKitClient()
         let diagnostics = DiagnosticsRecorder()
-        let applicationSupportRoot = FileManager.default.urls(
+        let support = FileManager.default.urls(
             for: .applicationSupportDirectory,
             in: .userDomainMask
-        ).first?
-            .appendingPathComponent("HealthMule", isDirectory: true)
-            ?? FileManager.default.temporaryDirectory
-                .appendingPathComponent("HealthMule", isDirectory: true)
+        ).first ?? FileManager.default.temporaryDirectory
+        let applicationSupportRoot = support.appendingPathComponent(
+            suite ?? "HealthMule", isDirectory: true
+        )
+        let healthKit = HealthKitClient(
+            anchorDirectoryURL: suite.map { _ in applicationSupportRoot.appendingPathComponent("Anchors") },
+            dayBoundaryDirectoryURL: suite.map { _ in applicationSupportRoot.appendingPathComponent("Boundaries") },
+            defaultsSuiteName: suite
+        )
         let stagingRoot = applicationSupportRoot.appendingPathComponent(
             "Staging",
             isDirectory: true
         )
-        let metadataStore = DriveMetadataStore(
-            directoryURL: stagingRoot.appendingPathComponent(
-                "drive-metadata",
-                isDirectory: true
-            )
-        )
+        let metadataDirectory = stagingRoot.appendingPathComponent("drive-metadata", isDirectory: true)
+        let metadataStore: DriveMetadataStore
+        if let suite, let isolated = UserDefaults(suiteName: suite) {
+            metadataStore = DriveMetadataStore(directoryURL: metadataDirectory, defaults: isolated)
+        } else {
+            metadataStore = DriveMetadataStore(directoryURL: metadataDirectory)
+        }
         let driveClient = DriveAPIClient(
             tokenProvider: { accountID in
                 try await googleAuth.accessToken(for: accountID)
@@ -252,7 +267,8 @@ final class AppModel {
                 healthKit: healthKit,
                 recordProvider: recordProvider,
                 destination: DriveArtifactDestination(driveClient: driveClient),
-                diagnostics: diagnostics
+                diagnostics: diagnostics,
+                defaultsSuiteName: suite
             )
             syncInitializationError = nil
         } catch {
@@ -269,7 +285,8 @@ final class AppModel {
             stagingRoot: stagingRoot,
             syncCoordinator: syncCoordinator,
             syncInitializationError: syncInitializationError,
-            isUITesting: isUITesting
+            isUITesting: isUITesting,
+            defaultsSuiteName: suite
         )
         model.activateWatchConnectivity()
         return model
@@ -615,7 +632,7 @@ final class AppModel {
             else {
                 return
             }
-            UserDefaults.standard.removeObject(forKey: Self.driveExportsPausedKey)
+            defaults.removeObject(forKey: Self.driveExportsPausedKey)
             googleConnection = authorizedConnection
             expectedEpoch = googleTransitionEpoch
             guard try await configureDriveFolders(
@@ -1302,12 +1319,12 @@ final class AppModel {
             return
         }
         backfillRange = range
-        UserDefaults.standard.set(range.rawValue, forKey: "backfill.range")
+        defaults.set(range.rawValue, forKey: "backfill.range")
         if range == .custom {
             customBackfillStartValue = BackfillDateCodec.string(
                 from: customStart
             )
-            UserDefaults.standard.set(
+            defaults.set(
                 customBackfillStartValue,
                 forKey: "backfill.customStart"
             )
@@ -1326,7 +1343,7 @@ final class AppModel {
         }
         let addedMetrics = metrics.subtracting(enabledMetrics)
         enabledMetrics = metrics
-        UserDefaults.standard.set(
+        defaults.set(
             enabledMetrics.map(\.rawValue).sorted(),
             forKey: "metrics.enabled"
         )
@@ -1399,7 +1416,7 @@ final class AppModel {
         let preparingEpoch = beginGoogleTransition()
         if let syncCoordinator { await syncCoordinator.waitUntilIdle() }
         guard operationEpoch == operation, isGoogleTransitionCurrent(preparingEpoch) else { return }
-        UserDefaults.standard.set(true, forKey: Self.driveExportsPausedKey)
+        defaults.set(true, forKey: Self.driveExportsPausedKey)
         googleConnection = .driveUnavailable(account)
         let epoch = googleTransitionEpoch
         var trashedCount = 0
@@ -1574,7 +1591,7 @@ final class AppModel {
         guard googleConfiguration.isConfigured else {
             return restoringEpoch
         }
-        if UserDefaults.standard.bool(forKey: Self.driveExportsPausedKey) {
+        if defaults.bool(forKey: Self.driveExportsPausedKey) {
             googleConnection = .disconnected
             return restoringEpoch
         }
@@ -1786,7 +1803,8 @@ final class AppModel {
             destination: DriveArtifactDestination(
                 driveClient: driveClient
             ),
-            diagnostics: diagnostics
+            diagnostics: diagnostics,
+            defaultsSuiteName: defaultsSuiteName
         )
     }
 
@@ -1892,7 +1910,7 @@ final class AppModel {
         expectedEpoch: UInt64
     ) async throws -> Bool {
         guard
-            !UserDefaults.standard.bool(forKey: Self.driveExportsPausedKey),
+            !defaults.bool(forKey: Self.driveExportsPausedKey),
             isGoogleTransitionCurrent(expectedEpoch),
             let expectedAccount = googleConnection.account
         else {
@@ -1960,8 +1978,8 @@ final class AppModel {
         return true
     }
 
-    private static func loadEnabledMetrics() -> Set<HealthMetric> {
-        guard let stored = UserDefaults.standard.stringArray(
+    private static func loadEnabledMetrics(from defaults: UserDefaults) -> Set<HealthMetric> {
+        guard let stored = defaults.stringArray(
             forKey: "metrics.enabled"
         ) else {
             return Set(HealthMetric.allCases)
@@ -2262,7 +2280,7 @@ final class AppModel {
 
     private func setSelectedBackfillStart(_ value: String) {
         selectedBackfillStart = value
-        UserDefaults.standard.set(
+        defaults.set(
             selectedBackfillStart,
             forKey: "backfill.selectedStart"
         )
@@ -2503,9 +2521,11 @@ final class AppModel {
             healthAuthorizationState = .notRequested
         }
 
-        metricStatuses = HealthMetric.allCases.enumerated().map { index, metric in
+        let readable: Set<HealthMetric> = arguments.contains("--ui-health-readable")
+            ? [.bodyMass, .stepCount, .activeEnergy] : []
+        metricStatuses = HealthMetric.allCases.map { metric in
             let state: MetricReadState
-            if arguments.contains("--ui-health-readable"), index < 3 {
+            if readable.contains(metric) {
                 state = .readable(
                     lastSampleAt: Date(timeIntervalSince1970: 1_752_883_200)
                 )

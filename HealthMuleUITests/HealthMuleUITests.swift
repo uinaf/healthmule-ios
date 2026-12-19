@@ -1,6 +1,11 @@
 import XCTest
 
 class HealthMuleUITestCase: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+    }
+
     @MainActor
     func confirmAlertCancels(
         action: String,
@@ -15,7 +20,7 @@ class HealthMuleUITestCase: XCTestCase {
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         capture("alert-\(action)", from: app)
         alert.buttons["Cancel"].tap()
-        XCTAssertFalse(alert.exists)
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
     }
 
     @MainActor
@@ -40,11 +45,15 @@ class HealthMuleUITestCase: XCTestCase {
     }
 
     @MainActor
-    func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<8 where !(element.exists && element.isHittable) {
+    func scrollTo(
+        _ element: XCUIElement, in app: XCUIApplication,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        for _ in 0..<8 {
+            if element.exists && element.isHittable { return }
             app.swipeUp()
         }
-        XCTAssertTrue(element.isHittable)
+        XCTAssertTrue(element.exists && element.isHittable, file: file, line: line)
     }
 
     @MainActor
@@ -258,7 +267,7 @@ final class HealthMuleSettingsAndRecoveryUITests: HealthMuleUITestCase {
             ).firstMatch.exists
         )
         element("backfill-discard-action", in: app).tap()
-        XCTAssertFalse(apply.exists)
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
     }
 
     @MainActor
@@ -277,14 +286,20 @@ final class HealthMuleSettingsAndRecoveryUITests: HealthMuleUITestCase {
         let discard = element("metrics-discard-action", in: app)
         scrollTo(discard, in: app)
         discard.tap()
-        XCTAssertFalse(apply.exists)
+        XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
     }
 
     @MainActor
     func testReadableHealthMetricsRenderOnMetricsScreen() throws {
         let app = launch(additionalArguments: ["--ui-ready", "--ui-show-metrics", "--ui-health-readable"])
         XCTAssertTrue(element("metrics-screen", in: app).waitForExistence(timeout: 10))
-        XCTAssertTrue(app.switches["metric-toggle-sleep"].exists)
+        for metric in ["bodyMass", "stepCount", "activeEnergy"] {
+            let toggle = app.switches["metric-toggle-\(metric)"]
+            XCTAssertTrue(toggle.label.contains("Last sample"), metric)
+        }
+        let sleep = app.switches["metric-toggle-sleep"]
+        scrollTo(sleep, in: app)
+        XCTAssertTrue(sleep.label.contains("No readable data"))
     }
 
     @MainActor
@@ -394,25 +409,29 @@ final class HealthMuleFailureAndReceiptUITests: HealthMuleUITestCase {
 final class HealthMuleUITests: HealthMuleUITestCase {
     @MainActor
     func testAgentHarnessCapturesCriticalStates() throws {
-        let states: [(String, [String])] = [
-            ("01-startup-loading", ["--ui-initial-loading"]),
-            ("02-setup", []),
-            ("03-sync-in-progress", ["--ui-ready", "--ui-operation-working", "--ui-sync-progress"]),
-            ("04-user-visible-failure", ["--ui-ready", "--ui-operation-failed-user"]),
-            ("05-blocked-upload", ["--ui-ready", "--ui-permanent-failure"]),
-            ("06-metrics", ["--ui-ready", "--ui-show-metrics", "--ui-health-readable"]),
-            ("07-advanced", ["--ui-ready", "--ui-show-advanced", "--ui-activity-success"]),
-            ("08-home-dark", ["--ui-ready", "--ui-synced", "--ui-dark-mode"]),
-            ("12-setup-dark", ["--ui-dark-mode"]),
-            ("13-syncing-dark", ["--ui-ready", "--ui-operation-working", "--ui-sync-progress", "--ui-dark-mode"]),
-            ("14-settings-dark", ["--ui-ready", "--ui-show-settings", "--ui-dark-mode"]),
-            ("10-home-synced", ["--ui-ready", "--ui-synced"]),
-            ("11-settings", ["--ui-ready", "--ui-show-settings"]),
-            ("09-home-accessibility-text", ["--ui-ready", "--ui-accessibility-text"]),
+        let synced = ["--ui-ready", "--ui-synced"]
+        let syncing = ["--ui-ready", "--ui-operation-working", "--ui-sync-progress"]
+        let settings = ["--ui-ready", "--ui-show-settings"]
+        let dark = ["--ui-dark-mode"]
+        let states: [(String, [String], String)] = [
+            ("01-startup-loading", ["--ui-initial-loading"], "Loading"),
+            ("02-setup", [], "health-connection-row"),
+            ("03-sync-in-progress", syncing, "sync-day-progress"),
+            ("04-user-visible-failure", ["--ui-ready", "--ui-operation-failed-user"], "Sync failed"),
+            ("05-blocked-upload", ["--ui-ready", "--ui-permanent-failure"], "Upload blocked"),
+            ("06-metrics", ["--ui-ready", "--ui-show-metrics", "--ui-health-readable"], "metrics-screen"),
+            ("07-advanced", ["--ui-ready", "--ui-show-advanced", "--ui-activity-success"], "automatic-activity-latest"),
+            ("08-home-dark", synced + dark, "last-sync-fact"),
+            ("09-home-accessibility-text", ["--ui-ready", "--ui-accessibility-text"], "sync-now-action"),
+            ("10-home-synced", synced, "last-sync-fact"),
+            ("11-settings", settings, "settings-screen"),
+            ("12-setup-dark", dark, "health-connection-row"),
+            ("13-syncing-dark", syncing + dark, "sync-day-progress"),
+            ("14-settings-dark", settings + dark, "settings-screen"),
         ]
-        for (name, arguments) in states {
+        for (name, arguments, marker) in states {
             let app = launch(additionalArguments: arguments)
-            XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(element(marker, in: app).waitForExistence(timeout: 10), name)
             capture(name, from: app)
             app.terminate()
         }

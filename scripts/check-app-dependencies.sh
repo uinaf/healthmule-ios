@@ -27,13 +27,9 @@ declared_version="$(
   fail "GoogleSignIn exactVersion is missing."
 
 locked_version="$(
-  awk '
-    /"identity"[[:space:]]*:/ { in_pin = ($0 ~ /"googlesignin-ios"/) }
-    in_pin && /"version"[[:space:]]*:/ {
-      sub(/.*"version"[[:space:]]*:[[:space:]]*"/, ""); sub(/".*/, ""); print
-    }
-  ' "${lock_file}"
-)"
+  jq -er '[.pins[] | select(.identity == "googlesignin-ios")] |
+    if length == 1 then .[0].state.version else empty end' "${lock_file}"
+)" || fail "GoogleSignIn lock must contain exactly one versioned pin."
 [[ "${locked_version}" =~ ^[0-9]+(\.[0-9]+)*$ ]] ||
   fail "GoogleSignIn lock must contain exactly one versioned pin."
 
