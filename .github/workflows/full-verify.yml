@@ -80,7 +80,10 @@ jobs:
             done
           ) > "$samples" &
           sampler=$!
-          trap 'kill "$sampler" 2>/dev/null || true; wait "$sampler" || true' EXIT
+          peaks() {
+            awk '{split($2, p, "="); if (p[2] > mp) mp = p[2]; for (i = 1; i <= NF; i++) if ($i == "used") { u = $(i + 2); sub("M", "", u); if (u + 0 > mu) mu = u + 0 }} END {printf "peak pressure=%d peak swap_used_mb=%.0f samples=%d\n", mp, mu, NR}' "$samples"
+          }
+          trap 'kill "$sampler" 2>/dev/null || true; wait "$sampler" || true; peaks' EXIT
           make verify-full || { status=$?; cat "$samples"; exit "$status"; }
 
       - name: Save Xcode dependency cache
