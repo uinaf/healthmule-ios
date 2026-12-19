@@ -269,7 +269,7 @@ final class HealthMuleSettingsAndRecoveryUITests: HealthMuleUITestCase {
 
         let sleep = app.switches["metric-toggle-sleep"]
         scrollTo(sleep, in: app)
-        sleep.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        sleep.switches.firstMatch.tap()
 
         let apply = element("metrics-apply-action", in: app)
         scrollTo(apply, in: app)
