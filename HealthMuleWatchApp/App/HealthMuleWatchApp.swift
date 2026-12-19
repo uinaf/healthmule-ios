@@ -9,6 +9,7 @@ struct HealthMuleWatchApp: App {
             NavigationStack {
                 CompanionStatusView(model: model)
             }
+            .dynamicTypeSize(.large)
             .tint(Color.secondary)
         }
     }
