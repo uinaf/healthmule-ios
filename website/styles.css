@@ -35,30 +35,45 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 6px; }
 .nav, .footer-links { display: flex; gap: 26px; flex-wrap: wrap; font-size: 13px; }
 .nav a, .footer a { text-decoration: none; }
 h1, h2, p { margin-top: 0; }
-.hero { text-wrap: balance; text-align: center; padding: 56px 0 36px; }
+.home { font-family: "GT America", system-ui, sans-serif; --mono: "Berkeley Mono", monospace; --surface: #deebde; }
+@media (prefers-color-scheme: light) {
+  .home { --bg: #f4f5f2; --ink: #000; --muted: #515b50; --line: #c9cfc7; }
+}
+.home .wrap { width: min(1248px, 87%); }
+.home .header { min-height: 100px; border-bottom: 1px solid var(--line); }
+.home :is(.brand, .nav, .footer, .preview-controls) { font: 400 13px/20px var(--mono); letter-spacing: normal; }
+.home .brand { gap: 8px; }
+.home .brand img { width: 24px; height: 24px; border-radius: 6px; }
+.home :is(.header, .footer) a { display: inline-flex; align-items: center; min-height: 44px; }
+.home .footer { align-items: baseline; }
+.home main { display: grid; grid-template-columns: minmax(0, 1fr) 36.4%; column-gap: 3%; align-items: center; }
+.hero { padding-block: 44px; }
 h1 { font-size: clamp(34px, 4.2vw, 48px); line-height: 1.14; font-weight: 600; letter-spacing: -1.8px; margin-bottom: 20px; }
-.intro { max-width: 480px; margin-inline: auto; text-wrap: balance; color: var(--muted); font-size: 17px; margin-bottom: 20px; }
-.availability { color: var(--muted); font-size: 13px; margin-bottom: 0; }
-.app-preview { background: var(--surface); border-radius: 18px; padding: 28px 24px 22px; margin: 0 auto 42px; max-width: 680px; }
+.hero h1 { font-size: min(6.65vw, 96px); line-height: 1; font-weight: 700; letter-spacing: -.055em; margin-bottom: 32px; }
+.intro { max-width: 590px; line-height: 1.36; letter-spacing: -.025em; font-size: clamp(18px, 2vw, 28px); margin-bottom: 0; }
+.availability { color: var(--muted); font-size: 16px; margin: 60px 0 0; }
+.availability strong { display: block; font-size: 18px; font-weight: 500; margin-bottom: 8px; color: var(--ink); }
+.app-preview { background: var(--surface); border-radius: 36px; padding: 24px 7%; margin-block: 44px; }
 .preview-controls { display: flex; position: relative; width: min(100%, 288px); padding: 3px; margin: 0 auto 24px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--control-bg); }
 .preview-controls label { position: relative; flex: 1; text-align: center; cursor: pointer; border-radius: 6px; }
 .preview-controls input { position: absolute; width: 1px; height: 1px; padding: 0; margin: 0; opacity: 0; }
-.preview-controls span { display: block; padding: 6px 8px; color: var(--control-label); font-size: 13px; font-weight: 500; border-radius: inherit; }
+.preview-controls span { display: block; padding: 12px 4px; color: var(--control-label); border-radius: inherit; }
 .preview-controls label:has(input:checked) span { color: var(--control-selected-ink); background: var(--control-selected); box-shadow: 0 1px 3px var(--control-shadow); }
 .preview-controls label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 3px; }
-.screens { width: min(100%, 264px); margin-inline: auto; }
+.screens { width: min(100%, 330px); margin-inline: auto; }
 .screens figure { display: none; margin: 0; }
 .app-preview:has(#preview-home:checked) .preview-home,
 .app-preview:has(#preview-metrics:checked) .preview-metrics,
 .app-preview:has(#preview-sync:checked) .preview-sync { display: block; }
-.screens img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 18px; }
+.screens img { display: block; width: 100%; height: auto; border-radius: 11% / 5%; }
 .screens figcaption { text-align: center; color: var(--muted); font-size: 13px; margin-top: 16px; }
-.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; padding-top: 12px; }
+.facts, .platform-note { grid-column: 1 / -1; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 48px; padding-top: 48px; border-top: 1px solid var(--line); }
 .facts > div { min-width: 0; }
-.facts h2 { font-size: 14px; line-height: 1.4; font-weight: 600; margin-bottom: 10px; }
-.facts p { color: var(--muted); font-size: 14px; margin: 0; }
+.facts h2 { font-size: clamp(18px, 1.8vw, 26px); line-height: 1.24; letter-spacing: -.035em; font-weight: 500; margin-bottom: 12px; }
+.facts p { color: var(--muted); font-size: clamp(16px, 1.4vw, 20px); line-height: 1.4; margin: 0; }
 code { overflow-wrap: anywhere; font-size: .92em; }
-.platform-note { color: var(--muted); font-size: 13px; margin: 28px 0 36px; }
+.platform-note { color: var(--muted); font-size: 16px; margin: 28px 0 36px; }
 .footer { border-top: 1px solid var(--line); padding-block: 26px; display: flex; justify-content: space-between; gap: 24px; color: var(--muted); font-size: 12px; }
 .footer-links { font-size: 12px; }
 .legal { max-width: 750px; padding: 48px 0 72px; }
@@ -72,6 +87,7 @@ code { overflow-wrap: anywhere; font-size: .92em; }
 .legal .summary { padding: 22px; border-left: 2px solid var(--summary-rule); background: var(--surface); margin-bottom: 34px; }
 .legal .summary p { margin: 0; color: var(--ink); }
 @media (prefers-color-scheme: dark) {
+  .home { --surface: #1b2820; }
   :root {
     --bg: #101010;
     --surface: #191919;
@@ -93,19 +109,24 @@ code { overflow-wrap: anywhere; font-size: .92em; }
 }
 @media (max-width: 800px) {
   .wrap { width: calc(100% - 48px); }
-  .hero { padding-top: 40px; }
-  .facts { gap: 26px; }
+  .home .wrap { width: calc(100% - 40px); }
+  .home main { display: block; }
+  .home .header { min-height: 68px; padding-block: 10px; row-gap: 0; }
+  .hero h1 { font-size: min(11.5vw, 64px); margin-bottom: 20px; }
+  .availability { margin-top: 28px; font-size: 14px; }
+  .availability strong { margin-bottom: 2px; font-size: 16px; }
+  .app-preview { margin: 0 0 32px; }
+  .screens { max-width: 264px; }
+  .facts { grid-template-columns: 1fr; gap: 22px; padding-top: 28px; }
 }
 @media (max-width: 600px) {
   .header { min-height: 68px; column-gap: 12px; flex-wrap: wrap; padding-block: 18px; row-gap: 16px; }
   .nav { gap: 14px; }
-  .hero { padding: 24px 0 28px; }
+  .hero { padding: 36px 0 28px; }
   h1 { font-size: 36px; letter-spacing: -1.2px; }
-  .intro { font-size: 16px; }
-  .app-preview { padding: 20px 14px; margin-bottom: 30px; border-radius: 12px; }
+  .app-preview { padding: 20px 14px; border-radius: 24px; }
   .preview-controls { margin-bottom: 20px; }
-  .screens { max-width: 264px; }
-  .facts { grid-template-columns: 1fr; gap: 22px; padding-top: 0; }
+  .home .footer { gap: 0; padding-block: 12px; }
   .facts h2 { margin-bottom: 6px; }
   .platform-note { margin-top: 24px; }
   .footer { flex-direction: column; gap: 14px; }
@@ -113,7 +134,7 @@ code { overflow-wrap: anywhere; font-size: .92em; }
   .legal h1 { font-size: 36px; }
 }
 @media (max-width: 360px) {
-  .wrap { width: calc(100% - 32px); }
+  .wrap, .home .wrap { width: calc(100% - 32px); }
   .brand { gap: 6px; font-size: 16px; }
   .nav { gap: 10px; }
 }
