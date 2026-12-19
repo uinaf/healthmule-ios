@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import HealthMuleCore
+import Synchronization
 import XCTest
 @testable import HealthMule
 
@@ -148,18 +149,14 @@ final class DriveAPIClientTests: XCTestCase {
     @MainActor
     func testDriveSetupRetryPreservesFolderFailure() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let keys = ["backfill.customStart", "backfill.selectedStart", "sync.driveExportsPaused"]
-        let previous = keys.map { UserDefaults.standard.object(forKey: $0) }
+        let suite = "HealthMuleTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer {
-            for (key, value) in zip(keys, previous) {
-                if let value { UserDefaults.standard.set(value, forKey: key) }
-                else { UserDefaults.standard.removeObject(forKey: key) }
-            }
+            defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: directory)
             URLProtocolStub.removeHandler()
         }
-        UserDefaults.standard.removeObject(forKey: "sync.driveExportsPaused")
-        let metadata = DriveMetadataStore(directoryURL: directory.appendingPathComponent("metadata"))
+        let metadata = try makeMetadataStore(suiteName: suite)
         let account = GoogleAccount(id: "account", email: nil)
         let auth = CleanupGoogleAuth()
         auth.restoredConnection = .authorized(account)
@@ -176,13 +173,14 @@ final class DriveAPIClientTests: XCTestCase {
             ),
             googleAuth: auth,
             driveClient: Self.makeClient(metadataStore: metadata),
-            healthKit: HealthKitClient(),
+            healthKit: HealthKitClient(defaultsSuiteName: suite),
             diagnostics: DiagnosticsRecorder(exportDirectory: directory.appendingPathComponent("diagnostics")),
             syncActivityStore: SyncActivityStore(directoryURL: directory.appendingPathComponent("activity")),
             stagingRoot: directory.appendingPathComponent("staging"),
             syncCoordinator: nil,
             syncInitializationError: nil,
-            isUITesting: true
+            isUITesting: true,
+            defaultsSuiteName: suite
         )
         model.googleConnection = .driveUnavailable(account)
 
@@ -198,23 +196,14 @@ final class DriveAPIClientTests: XCTestCase {
     @MainActor
     func testConnectedAccountCleanupFinishesAfterConnectionStateChanges() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        let keys = [
-            "backfill.customStart",
-            "backfill.selectedStart",
-            "sync.driveExportsPaused",
-            "sync.destinationAccountNamespace.v1",
-            "sync.lastSuccessful",
-        ]
-        let previous = keys.map { UserDefaults.standard.object(forKey: $0) }
+        let suite = "HealthMuleTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer {
-            for (key, value) in zip(keys, previous) {
-                if let value { UserDefaults.standard.set(value, forKey: key) }
-                else { UserDefaults.standard.removeObject(forKey: key) }
-            }
+            defaults.removePersistentDomain(forName: suite)
             try? FileManager.default.removeItem(at: directory)
             URLProtocolStub.removeHandler()
         }
-        let metadata = DriveMetadataStore(directoryURL: directory.appendingPathComponent("metadata"))
+        let metadata = try makeMetadataStore(suiteName: suite)
         let auth = CleanupGoogleAuth()
         let requests = RequestCounter()
         URLProtocolStub.setHandler { @Sendable request in
@@ -229,13 +218,14 @@ final class DriveAPIClientTests: XCTestCase {
             ),
             googleAuth: auth,
             driveClient: Self.makeClient(metadataStore: metadata),
-            healthKit: HealthKitClient(),
+            healthKit: HealthKitClient(defaultsSuiteName: suite),
             diagnostics: DiagnosticsRecorder(exportDirectory: directory.appendingPathComponent("diagnostics")),
             syncActivityStore: SyncActivityStore(directoryURL: directory.appendingPathComponent("activity")),
             stagingRoot: directory.appendingPathComponent("staging"),
             syncCoordinator: nil,
             syncInitializationError: nil,
-            isUITesting: true
+            isUITesting: true,
+            defaultsSuiteName: suite
         )
         model.googleConnection = .connected(GoogleConnection(
             account: GoogleAccount(id: "account", email: nil),
@@ -251,7 +241,7 @@ final class DriveAPIClientTests: XCTestCase {
         guard case .succeeded(.driveDeletion, _) = model.operationState else {
             return XCTFail("Cleanup must finish rather than retaining a stale working epoch")
         }
-        XCTAssertTrue(UserDefaults.standard.bool(forKey: "sync.driveExportsPaused"))
+        XCTAssertTrue(defaults.bool(forKey: "sync.driveExportsPaused"))
     }
 
     @MainActor
@@ -370,13 +360,9 @@ final class DriveAPIClientTests: XCTestCase {
         let second = Task {
             try await client.ensureAppFolders(for: accountID)
         }
-        let joinedFolderSetup =
-            try await waitForFolderReservationCallerCount(
-                2,
-                accountID: accountID,
-                client: client
-            )
-        XCTAssertTrue(joinedFolderSetup)
+        try await waitForCount(2) {
+            await client.folderReservationCallerCount(for: accountID)
+        }
         XCTAssertEqual(requests.count, 1)
 
         second.cancel()
@@ -2304,15 +2290,13 @@ final class DriveAPIClientTests: XCTestCase {
                 data: Data("{\"version\":2}".utf8)
             )
         }
-        let bothUpsertsReserved =
-            try await waitForPendingUpsertCount(
-                2,
+        try await waitForCount(2) {
+            await client.pendingUpsertCount(
                 accountID: accountID,
                 destinationScopeID: destinationScopeID,
-                cacheKey: "manifest",
-                client: client
+                cacheKey: "manifest"
             )
-        XCTAssertTrue(bothUpsertsReserved)
+        }
         XCTAssertEqual(metadataRequests.count, 2)
         let invocationsBeforeRelease =
             await uploadTransport.recordedInvocations()
@@ -2412,14 +2396,11 @@ final class DriveAPIClientTests: XCTestCase {
                 data: Data("{\"version\":2}".utf8)
             )
         }
-        let bothReserved = try await waitForPendingUpsertCount(
-            2,
-            accountID: accountID,
-            destinationScopeID: destinationScopeID,
-            cacheKey: "manifest",
-            client: client
-        )
-        XCTAssertTrue(bothReserved)
+        try await waitForCount(2) {
+            await client.pendingUpsertCount(
+                accountID: accountID, destinationScopeID: destinationScopeID, cacheKey: "manifest"
+            )
+        }
 
         second.cancel()
         do {
@@ -2435,14 +2416,11 @@ final class DriveAPIClientTests: XCTestCase {
 
         await uploadTransport.releaseUpload()
         _ = try await first.value
-        let drained = try await waitForPendingUpsertCount(
-            0,
-            accountID: accountID,
-            destinationScopeID: destinationScopeID,
-            cacheKey: "manifest",
-            client: client
-        )
-        XCTAssertTrue(drained)
+        try await waitForCount(0) {
+            await client.pendingUpsertCount(
+                accountID: accountID, destinationScopeID: destinationScopeID, cacheKey: "manifest"
+            )
+        }
         let finalUploadCount = await uploadTransport.recordedUploadCount()
         XCTAssertEqual(finalUploadCount, 1)
     }
@@ -2638,12 +2616,9 @@ final class DriveAPIClientTests: XCTestCase {
                 taskIdentifier: taskIdentifier
             )
         }
-        let registered = try await waitForDelegateResponseWaiter(
-            taskIdentifier: taskIdentifier,
-            expectedCount: 1,
-            delegate: delegate
-        )
-        XCTAssertTrue(registered)
+        try await waitForCount(1) {
+            delegate.responseWaiterCountForTesting(taskIdentifier: taskIdentifier)
+        }
 
         delegate.completeResponseForTesting(
             taskIdentifier: taskIdentifier,
@@ -2737,11 +2712,7 @@ final class DriveAPIClientTests: XCTestCase {
         let waiter = Task {
             try await delegate.waitForFinishedEvents()
         }
-        let registered = try await waitForDelegateEventWaiter(
-            expectedCount: 1,
-            delegate: delegate
-        )
-        XCTAssertTrue(registered)
+        try await waitForCount(1) { delegate.eventWaiterCountForTesting() }
 
         waiter.cancel()
         do {
@@ -2774,11 +2745,7 @@ final class DriveAPIClientTests: XCTestCase {
         let waiter = Task {
             try await delegate.waitForFinishedEvents()
         }
-        let registered = try await waitForDelegateEventWaiter(
-            expectedCount: 1,
-            delegate: delegate
-        )
-        XCTAssertTrue(registered)
+        try await waitForCount(1) { delegate.eventWaiterCountForTesting() }
 
         delegate.completeFinishedEventsForTesting()
         waiter.cancel()
@@ -2806,11 +2773,7 @@ final class DriveAPIClientTests: XCTestCase {
         let secondWaiter = Task {
             try await delegate.waitForFinishedEvents()
         }
-        let registered = try await waitForDelegateEventWaiter(
-            expectedCount: 2,
-            delegate: delegate
-        )
-        XCTAssertTrue(registered)
+        try await waitForCount(2) { delegate.eventWaiterCountForTesting() }
 
         delegate.completeFinishedEventsForTesting()
 
@@ -3035,7 +2998,7 @@ final class DriveAPIClientTests: XCTestCase {
                 toDestinationScopeID: newScopeID
             )
         }
-        try await Task.sleep(for: .milliseconds(20))
+        try await waitForCount(1) { await transport.responseWaiterCountForTesting() }
         XCTAssertFalse(transitionFinished.isFinished)
         XCTAssertEqual(BackgroundUploadURLProtocol.stopLoadingCount, 0)
         releaseResponse.signal()
@@ -3115,12 +3078,7 @@ final class DriveAPIClientTests: XCTestCase {
         let transition = Task {
             try await transport.transition(toDestinationScopeID: newScopeID)
         }
-        let observingTerminalTask = try await
-            waitForBackgroundResponseWaiter(
-                expectedCount: 1,
-                transport: transport
-            )
-        XCTAssertTrue(observingTerminalTask)
+        try await waitForCount(1) { await transport.responseWaiterCountForTesting() }
         releaseResponse.signal()
         await fulfillment(of: [requestReleased], timeout: 2)
         try await transition.value
@@ -3189,11 +3147,7 @@ final class DriveAPIClientTests: XCTestCase {
         let transition = Task {
             try await transport.transition(toDestinationScopeID: newScopeID)
         }
-        let observingStaleTask = try await waitForBackgroundResponseWaiter(
-            expectedCount: 1,
-            transport: transport
-        )
-        XCTAssertTrue(observingStaleTask)
+        try await waitForCount(1) { await transport.responseWaiterCountForTesting() }
         transition.cancel()
         do {
             try await transition.value
@@ -3350,13 +3304,11 @@ final class DriveAPIClientTests: XCTestCase {
             )
         }
 
-        let joined = try await waitForReservedCallerCount(
-            2,
-            operationID: operationID,
-            destinationScopeID: destinationScopeID,
-            transport: transport
-        )
-        XCTAssertTrue(joined)
+        try await waitForCount(2) {
+            await transport.reservedCallerCount(
+                operationID: operationID, destinationScopeID: destinationScopeID
+            )
+        }
         XCTAssertEqual(BackgroundUploadURLProtocol.startedRequestPaths.count, 1)
 
         second.cancel()
@@ -3367,13 +3319,11 @@ final class DriveAPIClientTests: XCTestCase {
         } catch {
             XCTFail("Unexpected error: \(error)")
         }
-        let remainingCaller = try await waitForReservedCallerCount(
-            1,
-            operationID: operationID,
-            destinationScopeID: destinationScopeID,
-            transport: transport
-        )
-        XCTAssertTrue(remainingCaller)
+        try await waitForCount(1) {
+            await transport.reservedCallerCount(
+                operationID: operationID, destinationScopeID: destinationScopeID
+            )
+        }
         XCTAssertEqual(BackgroundUploadURLProtocol.startedRequestPaths.count, 1)
 
         releaseResponse.signal()
@@ -3467,13 +3417,11 @@ final class DriveAPIClientTests: XCTestCase {
                 destinationScopeID: destinationScopeID
             )
         }
-        let secondReserved = try await waitForReservedCallerCount(
-            1,
-            operationID: secondOperationID,
-            destinationScopeID: destinationScopeID,
-            transport: transport
-        )
-        XCTAssertTrue(secondReserved)
+        try await waitForCount(1) {
+            await transport.reservedCallerCount(
+                operationID: secondOperationID, destinationScopeID: destinationScopeID
+            )
+        }
         let third = Task {
             try await transport.upload(
                 request: thirdRequest,
@@ -3482,13 +3430,11 @@ final class DriveAPIClientTests: XCTestCase {
                 destinationScopeID: destinationScopeID
             )
         }
-        let thirdReserved = try await waitForReservedCallerCount(
-            1,
-            operationID: thirdOperationID,
-            destinationScopeID: destinationScopeID,
-            transport: transport
-        )
-        XCTAssertTrue(thirdReserved)
+        try await waitForCount(1) {
+            await transport.reservedCallerCount(
+                operationID: thirdOperationID, destinationScopeID: destinationScopeID
+            )
+        }
         XCTAssertEqual(
             BackgroundUploadURLProtocol.startedRequestPaths,
             ["/upload/drive/v3/files/first"]
@@ -3762,116 +3708,19 @@ final class DriveAPIClientTests: XCTestCase {
     }
 
     @MainActor
-    private func waitForReservedCallerCount(
-        _ expectedCount: Int,
-        operationID: String,
-        destinationScopeID: String,
-        transport: BackgroundDriveUploadTransport
-    ) async throws -> Bool {
-        for _ in 0..<400 {
-            if
-                await transport.reservedCallerCount(
-                    operationID: operationID,
-                    destinationScopeID: destinationScopeID
-                ) == expectedCount
-            {
-                return true
-            }
+    private func waitForCount(
+        _ expected: Int,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        read: @MainActor () async -> Int
+    ) async throws {
+        let deadline = ContinuousClock.now + .seconds(2)
+        var actual = await read()
+        while actual != expected && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(5))
+            actual = await read()
         }
-        return false
-    }
-
-    @MainActor
-    private func waitForPendingUpsertCount(
-        _ expectedCount: Int,
-        accountID: String,
-        destinationScopeID: String,
-        cacheKey: String,
-        client: DriveAPIClient
-    ) async throws -> Bool {
-        for _ in 0..<400 {
-            if
-                await client.pendingUpsertCount(
-                    accountID: accountID,
-                    destinationScopeID: destinationScopeID,
-                    cacheKey: cacheKey
-                ) == expectedCount
-            {
-                return true
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        return false
-    }
-
-    @MainActor
-    private func waitForFolderReservationCallerCount(
-        _ expectedCount: Int,
-        accountID: String,
-        client: DriveAPIClient
-    ) async throws -> Bool {
-        for _ in 0..<400 {
-            if
-                await client.folderReservationCallerCount(
-                    for: accountID
-                ) == expectedCount
-            {
-                return true
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        return false
-    }
-
-    @MainActor
-    private func waitForDelegateResponseWaiter(
-        taskIdentifier: Int,
-        expectedCount: Int,
-        delegate: BackgroundDriveUploadSessionDelegate
-    ) async throws -> Bool {
-        for _ in 0..<400 {
-            if
-                delegate.responseWaiterCountForTesting(
-                    taskIdentifier: taskIdentifier
-                ) == expectedCount
-            {
-                return true
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        return false
-    }
-
-    @MainActor
-    private func waitForDelegateEventWaiter(
-        expectedCount: Int,
-        delegate: BackgroundDriveUploadSessionDelegate
-    ) async throws -> Bool {
-        for _ in 0..<400 {
-            if delegate.eventWaiterCountForTesting() == expectedCount {
-                return true
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        return false
-    }
-
-    @MainActor
-    private func waitForBackgroundResponseWaiter(
-        expectedCount: Int,
-        transport: BackgroundDriveUploadTransport
-    ) async throws -> Bool {
-        for _ in 0..<400 {
-            if
-                await transport.responseWaiterCountForTesting()
-                    == expectedCount
-            {
-                return true
-            }
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        return false
+        XCTAssertEqual(actual, expected, file: file, line: line)
     }
 
     @MainActor
@@ -4160,88 +4009,65 @@ private actor SuspendingTransitionDriveUploadTransport:
     }
 }
 
-private final class CompletionFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var finished = false
+private final class CompletionFlag: Sendable {
+    private let finished = Mutex(false)
 
     var isFinished: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return finished
+        finished.withLock { $0 }
     }
 
     func markFinished() {
-        lock.lock()
-        finished = true
-        lock.unlock()
+        finished.withLock { $0 = true }
     }
 }
 
-private final class ManualExpiryScheduler: @unchecked Sendable {
+private final class ManualExpiryScheduler: Sendable {
     typealias Action = @Sendable () -> Void
 
-    private let lock = NSLock()
-    private var actions: [Action?] = []
+    private let actions = Mutex<[Action?]>([])
 
     var scheduledCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return actions.count
+        actions.withLock { $0.count }
     }
 
     func schedule(_ action: @escaping Action) {
-        lock.lock()
-        actions.append(action)
-        lock.unlock()
+        actions.withLock { $0.append(action) }
     }
 
     func runScheduledAction(at index: Int) {
-        let action: Action?
-        lock.lock()
-        if actions.indices.contains(index) {
-            action = actions[index]
-            actions[index] = nil
-        } else {
-            action = nil
+        let action = actions.withLock { pending -> Action? in
+            guard pending.indices.contains(index) else { return nil }
+            defer { pending[index] = nil }
+            return pending[index]
         }
-        lock.unlock()
         action?()
     }
 }
 
-private final class StringRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [String] = []
+private final class StringRecorder: Sendable {
+    private let storage = Mutex<[String]>([])
 
     var values: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return storage
+        storage.withLock { $0 }
     }
 
     func append(_ value: String) {
-        lock.lock()
-        storage.append(value)
-        lock.unlock()
+        storage.withLock { $0.append(value) }
     }
 }
 
-private final class RequestCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
+private final class RequestCounter: Sendable {
+    private let value = Mutex(0)
 
     var count: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
+        value.withLock { $0 }
     }
 
     func next() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        let current = value
-        value += 1
-        return current
+        value.withLock { count in
+            defer { count += 1 }
+            return count
+        }
     }
 }
 
@@ -4494,16 +4320,16 @@ private final class BackgroundUploadProtocolState: @unchecked Sendable {
 }
 
 private final class URLProtocolStub: URLProtocol {
-    typealias Handler = (URLRequest) throws -> (HTTPURLResponse, Data)
+    typealias Handler = @Sendable (URLRequest) throws -> (HTTPURLResponse, Data)
 
-    private static let handlerStore = HandlerStore()
+    private static let handler = Mutex<Handler?>(nil)
 
     static func setHandler(_ handler: @escaping Handler) {
-        handlerStore.set(handler)
+        self.handler.withLock { $0 = handler }
     }
 
     static func removeHandler() {
-        handlerStore.set(nil)
+        handler.withLock { $0 = nil }
     }
 
     override class func canInit(with request: URLRequest) -> Bool {
@@ -4516,7 +4342,10 @@ private final class URLProtocolStub: URLProtocol {
 
     override func startLoading() {
         do {
-            let (response, data) = try Self.handlerStore.response(for: request)
+            guard let handler = Self.handler.withLock({ $0 }) else {
+                throw StubError.unexpectedRequest("No request handler installed")
+            }
+            let (response, data) = try handler(request)
             client?.urlProtocol(
                 self,
                 didReceive: response,
@@ -4530,27 +4359,6 @@ private final class URLProtocolStub: URLProtocol {
     }
 
     override func stopLoading() {}
-}
-
-private final class HandlerStore: @unchecked Sendable {
-    private let lock = NSLock()
-    private var handler: URLProtocolStub.Handler?
-
-    func set(_ handler: URLProtocolStub.Handler?) {
-        lock.lock()
-        self.handler = handler
-        lock.unlock()
-    }
-
-    func response(for request: URLRequest) throws -> (HTTPURLResponse, Data) {
-        lock.lock()
-        let handler = handler
-        lock.unlock()
-        guard let handler else {
-            throw StubError.unexpectedRequest(request.url?.absoluteString ?? "nil")
-        }
-        return try handler(request)
-    }
 }
 
 @MainActor

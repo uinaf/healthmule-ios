@@ -79,33 +79,6 @@ case "${task}" in
       fi
     fi
 
-    boot_pid=""
-    simulator_owned=0
-    cleanup_test_sim() {
-      local status=$?
-      trap - EXIT INT TERM
-      if [[ -n "${boot_pid}" ]]; then
-        kill "${boot_pid}" 2>/dev/null || true
-        wait "${boot_pid}" 2>/dev/null || true
-      fi
-      if (( simulator_owned == 1 )); then
-        ./scripts/xcrun.sh simctl shutdown "${simulator_id}" >/dev/null 2>&1 || true
-      fi
-      exit "${status}"
-    }
-    if (( workers <= 1 )); then
-      trap cleanup_test_sim EXIT INT TERM
-      if ! ./scripts/xcrun.sh simctl list devices available |
-        ./scripts/parse-booted-iphone-ids.sh |
-        grep -Fqx -- "${simulator_id}"; then
-        if ./scripts/xcrun.sh simctl boot "${simulator_id}" >/dev/null 2>&1; then
-          simulator_owned=1
-        fi
-        ./scripts/xcrun.sh simctl bootstatus "${simulator_id}" -b >/dev/null &
-        boot_pid=$!
-      fi
-    fi
-
     result_bundle=".artifacts/FullVerify.xcresult"
     rm -rf "${result_bundle}"
 
@@ -120,23 +93,20 @@ case "${task}" in
       CODE_SIGNING_REQUIRED=NO \
       CODE_SIGN_IDENTITY=-
 
-    if [[ -n "${boot_pid}" ]]; then
-      wait "${boot_pid}"
-      boot_pid=""
-    fi
-
+    runner=(./scripts/xcodebuild.sh)
     if (( workers > 1 )); then
       parallel_flags=(
         -parallel-testing-enabled YES
         -parallel-testing-worker-count "${workers}"
       )
     else
+      runner=(./scripts/with-simulator-lifecycle.sh "${simulator_id}" ./scripts/xcodebuild.sh)
       parallel_flags=(
         -parallel-testing-enabled NO
       )
     fi
 
-    ./scripts/xcodebuild.sh test-without-building \
+    exec "${runner[@]}" test-without-building \
       -quiet \
       -project HealthMule.xcodeproj \
       -scheme HealthMule \
@@ -177,14 +147,12 @@ case "${task}" in
     destination="$(./scripts/simulator-destination.sh)"
     simulator_id="${destination##*=}"
     output_root="${HEALTHMULE_HARNESS_OUTPUT:-.artifacts/agent-harness}"
-    run_id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
-    run_directory="${output_root}/run-${run_id}"
+    mkdir -p "${output_root}"
+    run_directory="$(mktemp -d "${output_root}/run-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")"
     result_bundle="${run_directory}/HealthMuleHarness.xcresult"
     attachments_directory="${run_directory}/attachments"
 
-    mkdir -p "${run_directory}"
-
-    set +e
+    test_status=0
     ./scripts/with-simulator-lifecycle.sh \
       "${simulator_id}" \
       ./scripts/xcodebuild.sh test \
@@ -198,33 +166,26 @@ case "${task}" in
       "${package_resolution_flags[@]}" \
       CODE_SIGNING_ALLOWED=YES \
       CODE_SIGNING_REQUIRED=NO \
-      CODE_SIGN_IDENTITY=-
-    test_status=$?
-    set -e
-
-    postprocess_status=0
-    if [[ ! -d "${result_bundle}" ]]; then
-      postprocess_status=1
-    elif ! mkdir -p "${attachments_directory}"; then
-      postprocess_status=1
-    else
-      if ! ./scripts/xcrun.sh xcresulttool get test-results summary \
-        --path "${result_bundle}" \
-        --compact >"${run_directory}/summary.json"; then
-        postprocess_status=1
-      fi
-      if ! ./scripts/xcrun.sh xcresulttool export attachments \
-        --path "${result_bundle}" \
-        --output-path "${attachments_directory}"; then
-        postprocess_status=1
-      fi
-    fi
-
+      CODE_SIGN_IDENTITY=- || test_status=$?
     printf 'HealthMule harness artifacts: %s\n' "$(cd "${run_directory}" && pwd)"
-    if (( test_status != 0 )); then
-      exit "${test_status}"
+    if [[ ! -d "${result_bundle}" ]]; then
+      echo "error: Missing harness result bundle." >&2
+      exit "$((test_status == 0 ? 1 : test_status))"
     fi
-    exit "${postprocess_status}"
+    mkdir -p "${attachments_directory}"
+    summary="${run_directory}/summary.json"
+    export_status=0
+    ./scripts/xcrun.sh xcresulttool get test-results summary \
+      --path "${result_bundle}" --compact >"${summary}" || export_status=1
+    ./scripts/xcrun.sh xcresulttool export attachments \
+      --path "${result_bundle}" --output-path "${attachments_directory}" || export_status=1
+    (( test_status == 0 )) || exit "${test_status}"
+    (( export_status == 0 )) || exit "${export_status}"
+    jq -e '.passedTests == 1 and .failedTests == 0' "${summary}" >/dev/null ||
+      { echo "error: The screenshot test did not pass." >&2; exit 1; }
+    jq -e 'any(.[].attachments[]; .exportedFileName | endswith(".png"))' \
+      "${attachments_directory}/manifest.json" >/dev/null ||
+      { echo "error: No screenshots exported." >&2; exit 1; }
     ;;
   run)
     exec ./scripts/run-simulator.sh

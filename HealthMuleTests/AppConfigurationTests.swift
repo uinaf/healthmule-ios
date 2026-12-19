@@ -462,14 +462,8 @@ final class AppConfigurationTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         defaults.set(true, forKey: "health.authorization.requested")
         defaults.set([String](), forKey: "health.authorization.requestedMetrics")
-        let changedKeys = ["backfill.customStart", "backfill.selectedStart"]
-        let previous = changedKeys.map { UserDefaults.standard.object(forKey: $0) }
         defer {
             defaults.removePersistentDomain(forName: suiteName)
-            for (key, value) in zip(changedKeys, previous) {
-                if let value { UserDefaults.standard.set(value, forKey: key) }
-                else { UserDefaults.standard.removeObject(forKey: key) }
-            }
             try? FileManager.default.removeItem(at: directory)
         }
 
@@ -512,7 +506,8 @@ final class AppConfigurationTests: XCTestCase {
             stagingRoot: directory.appendingPathComponent("staging"),
             syncCoordinator: coordinator,
             syncInitializationError: nil,
-            isUITesting: false
+            isUITesting: false,
+            defaultsSuiteName: suiteName
         )
         model.enabledMetrics = []
         await model.bootstrap()

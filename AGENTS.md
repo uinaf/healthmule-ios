@@ -16,7 +16,7 @@ only a signed device can prove.
 
 ## Toolchain
 
-- `make verify` needs only a Swift toolchain and runs on Linux. iPhone and Watch builds
+- `make verify` needs `jq` and Swift with the bundled SwiftParser and SwiftSyntax modules. It runs on Linux. iPhone and Watch builds
   need full Xcode with the iOS and watchOS SDKs.
 - Call `swift`, `xcodebuild`, and `xcrun` through the `scripts/` wrappers.
   They find `/Applications/Xcode*.app` when `xcode-select` points at

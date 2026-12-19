@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ -x /usr/bin/xcodebuild ]] && /usr/bin/xcodebuild -version >/dev/null 2>&1; then
+if [[ -x /usr/bin/xcrun ]] && /usr/bin/xcrun --find simctl >/dev/null 2>&1; then
   exec /usr/bin/xcrun "$@"
 fi
 
@@ -12,6 +12,10 @@ for xcode_app in /Applications/Xcode.app /Applications/Xcode-*.app; do
     exec /usr/bin/xcrun "$@"
   fi
 done
+
+case "${1:-}" in
+  swift|swiftc) exec "$@" ;;
+esac
 
 echo "error: A full Xcode installation is required." >&2
 exit 1

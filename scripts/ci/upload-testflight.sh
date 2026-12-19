@@ -28,7 +28,7 @@ fi
   fail "The App Store Connect private key file is missing."
 
 security find-identity -v -p codesigning "${HEALTHMULE_SIGNING_KEYCHAIN_PATH}" | \
-  grep -Eq "^[[:space:]]*[0-9]+\\) ${HEALTHMULE_APPLE_DEVELOPMENT_CERTIFICATE_SHA1} \"Apple Development:" ||
+  grep -E "^[[:space:]]*[0-9]+\\) ${HEALTHMULE_APPLE_DEVELOPMENT_CERTIFICATE_SHA1} \"Apple Development:" >/dev/null ||
   fail "The reusable development signing identity is unavailable; refusing to create a replacement."
 
 archive_path="${RUNNER_TEMP}/HealthMule.xcarchive"
@@ -67,7 +67,7 @@ for signed_app in \
   codesign --display --extract-certificates="${certificate_prefix}" "${signed_app}" >/dev/null
   openssl x509 -inform DER -in "${certificate_prefix}0" -noout -fingerprint -sha1 |
     tr -d ':' |
-    grep -Eiq "^sha1 Fingerprint=${HEALTHMULE_APPLE_DEVELOPMENT_CERTIFICATE_SHA1}$" ||
+    grep -Ei "^sha1 Fingerprint=${HEALTHMULE_APPLE_DEVELOPMENT_CERTIFICATE_SHA1}$" >/dev/null ||
     fail "The archived app or Watch app is not signed with the pinned development certificate."
 done
 
